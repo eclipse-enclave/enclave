@@ -101,6 +101,7 @@ Per-project data is stored on the host and reused across sessions:
 | Embedded runtime assets | `~/.cache/enclave/assets/<content-hash>/` |
 | SSH keys | `~/.config/enclave/ssh/` (mounted read-only; see [SSH keys](auth.md#ssh-keys)) |
 | Image inbox | `~/.cache/enclave/inbox/<engine>/<project-hash>/` (mode 0700; see [Image inbox](image-inbox.md#lifetime-and-targeting)) |
+| Request filter grants, OAuth clients, user presets, policy summaries | `~/.local/state/enclave/filters/<filter>/`, `~/.config/enclave/filters/<filter>/presets/`, and `filter-summaries/` per project and tool ([Host files](filters.md#host-files)) |
 
 macOS paths: [Host directories](configuration.md#host-directories). Store
 lifecycle: [Persistent stores](runtime/stores.md); memory rules:
@@ -164,3 +165,6 @@ sessions use.
 
 Under Podman, `--build-cache` reports nothing to reclaim; see
 [Backends](backends.md#podman).
+
+No cleanup removes request filter grants. Delete them with
+`enclave filters logout` ([Manage grants](filters.md#manage-grants)).

@@ -32,7 +32,10 @@ GATEWAY_CONFIG_META="$GATEWAY_CONFIG_DIR/meta.json"
 DNSMASQ_LOG_FILE=""
 PROXY_LOG_FILE="/var/log/enclave/proxy.log"
 DNS_AUDIT_LOG_FILE="/var/log/enclave/dns-audit.log"
-PROXY_READY_FILE="/var/lib/enclave/proxy/proxy.ready"
+# The host mounts a tmpfs here (GatewayProxyDataDir in internal/model), so the
+# copies of credentials below never reach a container layer.
+PROXY_DATA_DIR="/var/lib/enclave/proxy"
+PROXY_READY_FILE="$PROXY_DATA_DIR/proxy.ready"
 
 DNSMASQ_PID=""
 PROXY_PID=""
@@ -455,6 +458,9 @@ $published_ports
 EOF_PUBLISHED
 }
 
+# setup_firewall installs the restricted egress policy. It runs at startup and
+# on every reload, so the order is what keeps a reload safe: OUTPUT drops all
+# new connections from the flush until the end.
 setup_firewall() {
     setup_input_firewall iptables || return 1
     iptables -P OUTPUT DROP || return 1
@@ -697,7 +703,7 @@ prepare_proxy_runtime_data() {
         return 1
     fi
 
-    proxy_data="/var/lib/enclave/proxy"
+    proxy_data="$PROXY_DATA_DIR"
     mkdir -p "$proxy_data"
 
     secret_release_file="${ENCLAVE_SECRET_RELEASE_FILE:-${ENCLAVE_SECRET_INJECTION_FILE:-}}"
@@ -785,13 +791,26 @@ reload_children() {
     fi
 
     if [ "$PROXY_ENABLED" = "true" ]; then
-        if is_pid_running "$PROXY_PID"; then
-            stop_child_pid "$PROXY_PID" "proxy"
-        fi
-        start_proxy || return 1
+        reload_proxy || return 1
     fi
 
     return 0
+}
+
+# reload_proxy has the running proxy read the installed allowlist again in
+# place. It also closes the connections it holds, as a restart would, but
+# keeps its memory.
+reload_proxy() {
+    if ! is_pid_running "$PROXY_PID"; then
+        log "Cannot reload: proxy process is not running"
+        return 1
+    fi
+    rm -f "$PROXY_READY_FILE"
+    if ! kill -HUP "$PROXY_PID"; then
+        log "Cannot signal the proxy to reload"
+        return 1
+    fi
+    wait_for_proxy_ready
 }
 
 reload_gateway() {

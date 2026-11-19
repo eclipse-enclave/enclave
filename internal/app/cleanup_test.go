@@ -181,7 +181,7 @@ func TestCleanupAllAbortsWhenLegacySSHMigrationFails(t *testing.T) {
 		t.Fatalf("create unsupported legacy SSH file: %v", err)
 	}
 
-	if code := runCleanup(model.RunOptions{Tool: "codex"}, model.CleanupOptions{CleanupAll: true}); code != 1 {
+	if code := runCleanup(model.Options{RunOptions: model.RunOptions{Tool: "codex"}, CleanupOptions: model.CleanupOptions{CleanupAll: true}}); code != 1 {
 		t.Fatalf("runCleanup() exit code = %d, want 1", code)
 	}
 	assertFileContent(t, legacy, "legacy-file")
@@ -202,7 +202,7 @@ func TestCleanupAllMovesLegacySSHSymlink(t *testing.T) {
 		t.Fatalf("create legacy SSH symlink: %v", err)
 	}
 
-	if code := runCleanup(model.RunOptions{Tool: "codex"}, model.CleanupOptions{CleanupAll: true}); code != 0 {
+	if code := runCleanup(model.Options{RunOptions: model.RunOptions{Tool: "codex"}, CleanupOptions: model.CleanupOptions{CleanupAll: true}}); code != 0 {
 		t.Fatalf("runCleanup() exit code = %d, want 0", code)
 	}
 	assertSSHPathMissing(t, legacy)
@@ -238,7 +238,7 @@ func TestCleanupAllRefusesToRemoveLegacySSHSymlinkTarget(t *testing.T) {
 			}
 
 			cleanup := model.CleanupOptions{CleanupAll: true, CleanupDryRun: dryRun}
-			if code := runCleanup(model.RunOptions{Tool: "codex"}, cleanup); code != 1 {
+			if code := runCleanup(model.Options{RunOptions: model.RunOptions{Tool: "codex"}, CleanupOptions: cleanup}); code != 1 {
 				t.Fatalf("%s, dryRun=%v: runCleanup() exit code = %d, want 1", tc.name, dryRun, code)
 			}
 			// Nothing moved and nothing was removed.
@@ -285,14 +285,14 @@ func TestCleanupAllRefusesToRemoveLegacySSHKeysWhenBothExist(t *testing.T) {
 		writeTestSSHDirectory(t, current, "new-key")
 
 		cleanup := model.CleanupOptions{CleanupAll: true, CleanupDryRun: dryRun}
-		if code := runCleanup(model.RunOptions{Tool: "codex"}, cleanup); code != 1 {
+		if code := runCleanup(model.Options{RunOptions: model.RunOptions{Tool: "codex"}, CleanupOptions: cleanup}); code != 1 {
 			t.Fatalf("dryRun=%v: runCleanup() exit code = %d, want 1", dryRun, code)
 		}
 		assertFileContent(t, filepath.Join(legacy, "id_ed25519"), "old-key")
 		assertFileContent(t, filepath.Join(current, "id_ed25519"), "new-key")
 
 		cleanup.CleanupKeepCache = true
-		if code := runCleanup(model.RunOptions{Tool: "codex"}, cleanup); code != 0 {
+		if code := runCleanup(model.Options{RunOptions: model.RunOptions{Tool: "codex"}, CleanupOptions: cleanup}); code != 0 {
 			t.Fatalf("dryRun=%v: runCleanup() with --keep cache exit code = %d, want 0", dryRun, code)
 		}
 		assertFileContent(t, filepath.Join(legacy, "id_ed25519"), "old-key")
@@ -309,7 +309,7 @@ func TestCleanupAllRemovesEmptyLegacySSHDirectoryWhenBothExist(t *testing.T) {
 	}
 	writeTestSSHDirectory(t, current, "new-key")
 
-	if code := runCleanup(model.RunOptions{Tool: "codex"}, model.CleanupOptions{CleanupAll: true}); code != 0 {
+	if code := runCleanup(model.Options{RunOptions: model.RunOptions{Tool: "codex"}, CleanupOptions: model.CleanupOptions{CleanupAll: true}}); code != 0 {
 		t.Fatalf("runCleanup() exit code = %d, want 0", code)
 	}
 	assertSSHPathMissing(t, legacy)
@@ -326,7 +326,7 @@ func TestCleanupAllMovesLegacySSHKeysIntoEmptyCurrentDirectory(t *testing.T) {
 		t.Fatalf("create empty current SSH directory: %v", err)
 	}
 
-	if code := runCleanup(model.RunOptions{Tool: "codex"}, model.CleanupOptions{CleanupAll: true}); code != 0 {
+	if code := runCleanup(model.Options{RunOptions: model.RunOptions{Tool: "codex"}, CleanupOptions: model.CleanupOptions{CleanupAll: true}}); code != 0 {
 		t.Fatalf("runCleanup() exit code = %d, want 0", code)
 	}
 	assertSSHPathMissing(t, legacy)

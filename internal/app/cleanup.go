@@ -94,7 +94,8 @@ func memoryScopeAffectsPlan(cleanup model.CleanupOptions) bool {
 	return !cleanup.CleanupAll && (cleanup.CleanupKeepHist || cleanup.CleanupKeepMemory)
 }
 
-func runCleanup(run model.RunOptions, cleanup model.CleanupOptions) int {
+func runCleanup(opts model.Options) int {
+	run, cleanup := opts.RunOptions, opts.CleanupOptions
 	home, err := config.ResolveHostHome()
 	if err != nil {
 		logx.Errorf("Failed to resolve home directory: %v", err)
@@ -131,6 +132,7 @@ func runCleanup(run model.RunOptions, cleanup model.CleanupOptions) int {
 		}
 		// Ephemeral config stores are host directories keyed by a session suffix.
 		storeDirs := resolveEphemeralStoreDirs(run, cleanup, home, project, scopes)
+		storeDirs = append(storeDirs, orphanedImageInboxCleanupDirs(opts, home)...)
 		if err := validateSSHCleanupDirs(storeDirs, home); err != nil {
 			logx.Errorf("%v", err)
 			return 1
@@ -165,6 +167,9 @@ func runCleanup(run model.RunOptions, cleanup model.CleanupOptions) int {
 		memoryScope = model.MemoryScopeProject
 	}
 	dirPaths := cleanupDirsForRemoval(run, cleanup, home, project, memoryScope)
+	if !removesWholeCache(cleanup) {
+		dirPaths = append(dirPaths, orphanedImageInboxCleanupDirs(opts, home)...)
+	}
 	if err := validateSSHCleanupDirs(dirPaths, home); err != nil {
 		logx.Errorf("%v", err)
 		return 1
@@ -281,6 +286,29 @@ func prepareSSHForCleanup(home string, dryRun bool) error {
 		logx.Warnf("Cleanup removes legacy SSH path %s with the cache; %s remains in use.", legacy, current)
 	}
 	return nil
+}
+
+// removesWholeCache reports whether a cleanup removes the cache root, image
+// inboxes included.
+func removesWholeCache(cleanup model.CleanupOptions) bool {
+	return cleanup.CleanupAll && !cleanup.CleanupKeepCache
+}
+
+// orphanedImageInboxCleanupDirs returns every project's image inbox that no
+// inbox-enabled session holds. Every cleanup removes them, whatever its scope
+// and --keep flags: an orphaned inbox has no session left to use it.
+func orphanedImageInboxCleanupDirs(opts model.Options, home string) []cleanupDir {
+	be, err := newListingBackend(opts)
+	if err != nil {
+		logx.Warnf("Skipping image inbox cleanup: %v", err)
+		return nil
+	}
+	dirs, err := planImageInboxSweep(context.Background(), be, home, "")
+	if err != nil {
+		logx.Warnf("Skipping image inbox cleanup: %v", err)
+		return nil
+	}
+	return dirs
 }
 
 func resolveEphemeralContainers(run model.RunOptions, cleanup model.CleanupOptions, project model.Project) ([]string, error) {

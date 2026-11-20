@@ -84,3 +84,52 @@ func TestGeneratedConfigSourceDirUsesConfigVolumeSuffix(t *testing.T) {
 		t.Fatalf("generatedConfigSourceDir() = %q, want %q", got, want)
 	}
 }
+
+func TestDeriveConfigVolumeSuffixIDESession(t *testing.T) {
+	t.Parallel()
+
+	const base = "enclave-theia-abc123abc123"
+	ide := &model.PostStartActions{OpenIDE: "theia"}
+	tests := []struct {
+		name         string
+		run          model.RunOptions
+		postStart    *model.PostStartActions
+		defaultInUse bool
+		want         string
+	}{
+		{name: "detached IDE uses default store", run: model.RunOptions{Background: true}, postStart: ide, want: ""},
+		{name: "detached IDE falls back when default is held", run: model.RunOptions{Background: true}, postStart: ide, defaultInUse: true, want: "3"},
+		{name: "named IDE session keeps its name", run: model.RunOptions{Background: true, SessionName: "review"}, postStart: ide, want: "review"},
+		{name: "ephemeral IDE session stays unique", run: model.RunOptions{Background: true, Ephemeral: true}, postStart: ide, want: "ephemeral"},
+		{name: "detached agent uses session store", run: model.RunOptions{Background: true}, want: "3"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			r := &Runtime{
+				project:     model.Project{Hash: "abc123abc123"},
+				profile:     model.Profile{Name: "theia", ConfigDir: ".theia-ide", PostStart: tt.postStart},
+				run:         tt.run,
+				sessionName: "3",
+			}
+			if tt.run.SessionName != "" {
+				r.sessionName = ""
+			}
+			r.backend = &fakeBackend{configKeyInUse: func(meta backend.SessionMeta, key string) (bool, error) {
+				return tt.defaultInUse && meta.Tool == "theia" && key == defaultConfigKey, nil
+			}}
+
+			got := r.deriveConfigVolumeSuffix(base+"-3", base)
+			if tt.want == "ephemeral" {
+				if got == "" || got == "3" {
+					t.Fatalf("deriveConfigVolumeSuffix() = %q, want a unique ephemeral key", got)
+				}
+				return
+			}
+			if got != tt.want {
+				t.Fatalf("deriveConfigVolumeSuffix() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

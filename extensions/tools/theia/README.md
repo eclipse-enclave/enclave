@@ -79,6 +79,20 @@ extensions and extensions installed only in the container are removed. Install
 extensions on the host instead. Backend state such as extension data, custom AI
 prompts, and chat history is kept (`sandbox.statePaths`).
 
+Every unnamed session of this tool uses the project's default config store,
+so chat history and workspace state survive `--rebuild` and new containers.
+Only a session started while another one is running gets its own store.
+
+Chats from earlier Enclave versions stay in numbered config stores
+(`projects/<hash>/theia/config-store/<n>/` in the
+[state directory](../../../docs/configuration.md#host-directories)). To keep
+them, stop the session and copy one into the default store once:
+
+```sh
+cd ~/.local/state/enclave/projects/<hash>/theia/config-store
+cp -a <n>/. default/
+```
+
 ## API Keys
 
 | Variable | Purpose |

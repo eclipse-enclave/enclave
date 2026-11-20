@@ -464,6 +464,15 @@ func (r *Runtime) deriveConfigVolumeSuffix(containerName string, baseContainerNa
 	if r.run.Ephemeral {
 		return strconv.FormatInt(time.Now().UnixNano(), 36)
 	}
+	// IDE tools run detached only because the IDE runs on the host, so an
+	// unnamed IDE session picks its store like a foreground run: the default
+	// store, unless a running session already holds it.
+	if r.run.Background && r.run.SessionName == "" && r.profile.OpensIDE() {
+		if r.runningConfigKeyExists(defaultConfigKey) {
+			return r.resolvedSessionName()
+		}
+		return ""
+	}
 	// Named sessions (background or explicit --name) get a stable
 	// store suffix derived from the session name so stores persist across
 	// stop/start cycles.

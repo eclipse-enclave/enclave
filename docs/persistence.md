@@ -96,7 +96,7 @@ Per-project data is stored on the host and reused across sessions:
 | Network log and captures | `~/.local/state/enclave/projects/<project-hash>/<tool>/logs/` (`network.log`; `capture/<session>/` with [full capture](networking.md#full-capture)) |
 | Embedded runtime assets | `~/.cache/enclave/assets/<content-hash>/` |
 | SSH keys | `~/.config/enclave/ssh/` (mounted read-only; see [SSH keys](auth.md#ssh-keys)) |
-| Image inbox | `~/.cache/enclave/inbox/<project-hash>/` (mode 0700; see [Image inbox](image-inbox.md#lifetime-and-targeting)) |
+| Image inbox | `~/.cache/enclave/inbox/<engine>/<project-hash>/` (mode 0700; see [Image inbox](image-inbox.md#lifetime-and-targeting)) |
 
 macOS paths: [Host directories](configuration.md#host-directories). Store
 lifecycle: [Persistent stores](runtime/stores.md); memory rules:

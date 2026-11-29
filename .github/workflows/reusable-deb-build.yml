@@ -39,7 +39,10 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y debhelper
+          sudo apt-get install -y appstream debhelper
+
+      - name: Validate AppStream metainfo
+        run: appstreamcli validate --no-net packaging/appstream/dev.eclipse.enclave.metainfo.xml
 
       - name: Build Debian package
         run: |

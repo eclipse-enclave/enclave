@@ -147,8 +147,7 @@ and `--json`; see [Full capture](networking.md#full-capture). See
 | `enclave secrets list [key]` | Show where each tool's API keys come from in this project, masked (`--tool` filters, `--secrets-scope` previews a scope) |
 | `enclave ssh-init` | Initialize isolated SSH keys at `~/.config/enclave/ssh/`. Not recommended: the key lets the agent push to your Git provider. See [SSH keys](auth.md#ssh-keys) |
 
-Keys are `anthropic`, `openai`, `gemini`, `mistral`, and `copilot-github`; see
-[Managing API keys](auth.md#managing-api-keys).
+See [Managing API keys](auth.md#managing-api-keys) for the keys and layers.
 
 ### Host images
 

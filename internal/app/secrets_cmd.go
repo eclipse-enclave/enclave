@@ -547,20 +547,14 @@ func validateSecretValue(raw string) (string, error) {
 }
 
 func projectHashesWithEnvStore(home string, tool string) ([]string, error) {
-	entries, err := os.ReadDir(config.HostProjectsDir(home))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
+	projects, err := readSubdirs(config.HostProjectsDir(home))
 	if err != nil {
 		return nil, err
 	}
 	var hashes []string
-	for _, entry := range entries {
-		if !entry.IsDir() {
-			continue
-		}
-		if info, err := os.Lstat(config.HostStoreEnvDir(home, tool, entry.Name())); err == nil && info.IsDir() {
-			hashes = append(hashes, entry.Name())
+	for _, hash := range projects {
+		if info, err := os.Lstat(config.HostStoreEnvDir(home, tool, hash)); err == nil && info.IsDir() {
+			hashes = append(hashes, hash)
 		}
 	}
 	return hashes, nil

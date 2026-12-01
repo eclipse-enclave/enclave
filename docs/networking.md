@@ -139,7 +139,9 @@ like the other [mutations](#managing-the-network-policy).
 
 `127.0.0.11` selects Docker's embedded DNS, which forwards to the resolver the
 Docker daemon uses. That keeps internal or VPN names resolvable, but makes the
-session's DNS depend on the daemon's configuration.
+session's DNS depend on the daemon's configuration. Other loopback addresses
+are rejected: inside the gateway, `127.0.0.1` is the gateway's own dnsmasq,
+and host stubs such as systemd-resolved's `127.0.0.53` do not exist.
 
 The commands write `advanced.resolvers` in `~/.config/enclave/network.jsonc`.
 A project policy can set the same key by hand; only the first IPv4 entry is

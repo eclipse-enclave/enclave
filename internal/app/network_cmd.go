@@ -559,9 +559,14 @@ func runNetworkResetResolver(input *CommandInput) int {
 	})
 }
 
-// resolverWithoutGlobalPolicy describes the resolver the current project uses
-// once the global policy sets none: the project policy's, or the default.
+// resolverWithoutGlobalPolicy describes the resolver that applies once the
+// global policy sets none. For the current project that is its policy's
+// resolver or the default; with --all-running each project falls back to its
+// own, so only that rule is reported.
 func resolverWithoutGlobalPolicy(input *CommandInput) (string, error) {
+	if input.Options.AllRunning {
+		return fmt.Sprintf("each project's policy resolver applies, otherwise default %s", network.DefaultResolver), nil
+	}
 	home, err := config.ResolveHostHome()
 	if err != nil {
 		return "", fmt.Errorf("resolve home: %w", err)
@@ -571,14 +576,11 @@ func resolverWithoutGlobalPolicy(input *CommandInput) (string, error) {
 		return "", fmt.Errorf("resolve project: %w", err)
 	}
 	path := network.ProjectPolicyPath(home, project.Hash)
-	if path == "" {
-		return fmt.Sprintf("default %s applies", network.DefaultResolver), nil
-	}
 	projectPolicy, err := network.LoadPolicy(path)
 	if err != nil {
 		return "", fmt.Errorf("load project policy %s: %w", path, err)
 	}
-	if resolver := network.FirstIPv4Resolver(projectPolicy.Advanced.Resolvers); resolver != network.DefaultResolver {
+	if resolver, ok := network.LookupIPv4Resolver(projectPolicy.Advanced.Resolvers); ok {
 		return fmt.Sprintf("project policy %s still sets %s", path, resolver), nil
 	}
 	return fmt.Sprintf("default %s applies", network.DefaultResolver), nil

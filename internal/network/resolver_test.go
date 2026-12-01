@@ -34,6 +34,8 @@ func TestNormalizeResolverRejectsUnusableAddresses(t *testing.T) {
 		"0.0.0.0",
 		"255.255.255.255",
 		"224.0.0.251",
+		"127.0.0.1",
+		"127.0.0.53",
 	} {
 		if got, err := NormalizeResolver(input); err == nil {
 			t.Fatalf("NormalizeResolver(%q) = %q, want error", input, got)

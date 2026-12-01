@@ -133,3 +133,52 @@ func TestDeriveConfigVolumeSuffixIDESession(t *testing.T) {
 		})
 	}
 }
+
+func TestForegroundSessionAvoidsDefaultStoreHeldByIDESession(t *testing.T) {
+	t.Parallel()
+
+	const base = "enclave-theia-abc123abc123"
+	tests := []struct {
+		name          string
+		baseExists    bool
+		defaultInUse  bool
+		wantContainer string
+		wantSuffix    string
+	}{
+		{name: "no sessions uses base container and default store", wantContainer: base, wantSuffix: ""},
+		{name: "detached IDE holds default", defaultInUse: true, wantContainer: base + "-4", wantSuffix: "4"},
+		{name: "base container exists and holds default", baseExists: true, defaultInUse: true, wantContainer: base + "-4", wantSuffix: "4"},
+		{name: "stopped base container leaves default free", baseExists: true, wantContainer: base + "-4", wantSuffix: ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			r := &Runtime{
+				project:     model.Project{Hash: "abc123abc123"},
+				profile:     model.Profile{Name: "theia", ConfigDir: ".theia-ide", PostStart: &model.PostStartActions{OpenIDE: "theia"}},
+				run:         model.RunOptions{Shell: true},
+				sessionName: "4",
+			}
+			r.backend = &fakeBackend{
+				listFn: func(filter backend.SessionFilter) ([]backend.Session, error) {
+					if tt.baseExists && filter.ExactName == base {
+						return []backend.Session{{Name: base}}, nil
+					}
+					return nil, nil
+				},
+				configKeyInUse: func(_ backend.SessionMeta, key string) (bool, error) {
+					return tt.defaultInUse && key == defaultConfigKey, nil
+				},
+			}
+
+			container := r.foregroundContainerName(base)
+			if container != tt.wantContainer {
+				t.Fatalf("foregroundContainerName() = %q, want %q", container, tt.wantContainer)
+			}
+			if got := r.deriveConfigVolumeSuffix(container, base); got != tt.wantSuffix {
+				t.Fatalf("deriveConfigVolumeSuffix(%q) = %q, want %q", container, got, tt.wantSuffix)
+			}
+		})
+	}
+}

@@ -83,13 +83,13 @@ Every unnamed session of this tool uses the project's default config store,
 so chat history and workspace state survive `--rebuild` and new containers.
 Only a session started while another one is running gets its own store.
 
-Chats from earlier Enclave versions stay in numbered config stores
-(`projects/<hash>/theia-next/config-store/<n>/` in the
-[state directory](../../../docs/configuration.md#host-directories)). To keep
-them, stop the session and copy one into the default store once:
+Chats from earlier Enclave versions stay in numbered config stores next to
+the default one. To keep them, stop the session and copy one into the default
+store once. `enclave info --tool theia-next` prints the default store as
+`Config:`:
 
 ```sh
-cd ~/.local/state/enclave/projects/<hash>/theia-next/config-store
+cd "$(dirname "<Config path from enclave info>")"
 cp -a <n>/. default/
 ```
 

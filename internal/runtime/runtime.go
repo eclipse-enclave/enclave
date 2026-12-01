@@ -242,11 +242,7 @@ func (r *Runtime) prepareExecution() (*ExecutionContext, error) {
 		}
 		containerName = sessionContainerName
 	} else {
-		if r.containerExists(baseContainerName) {
-			containerName = r.containerName()
-		} else {
-			containerName = baseContainerName
-		}
+		containerName = r.foregroundContainerName(baseContainerName)
 	}
 	r.removeStaleGateway(containerName)
 	r.stopExitedSessionGateways()
@@ -446,6 +442,17 @@ func (r *Runtime) prepareVolumes(containerName string, baseContainerName string,
 		AuthSync:      vm.authSyncSpec(stores),
 		Cleanup:       cleanup,
 	}, nil
+}
+
+// foregroundContainerName picks the container for an unnamed foreground
+// session: the base name, unless that container exists or a running session
+// (such as a detached IDE session) holds the default store. A numbered name
+// lets deriveConfigVolumeSuffix give the session its own store.
+func (r *Runtime) foregroundContainerName(baseContainerName string) string {
+	if r.containerExists(baseContainerName) || r.runningConfigKeyExists(defaultConfigKey) {
+		return r.containerName()
+	}
+	return baseContainerName
 }
 
 func (r *Runtime) setConfigVolumeSuffix(containerName string, baseContainerName string) {

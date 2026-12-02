@@ -13,6 +13,12 @@ import (
 	"strings"
 )
 
+// OpensIDE reports whether the profile attaches a host IDE to the container
+// (postStart.openIDE) instead of running an agent in the terminal.
+func (p Profile) OpensIDE() bool {
+	return p.PostStart != nil && strings.TrimSpace(p.PostStart.OpenIDE) != ""
+}
+
 func (p Profile) DeclaredSecretEnvVars() []string {
 	return collectSecretEnvVars(p.Secrets)
 }

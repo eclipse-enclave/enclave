@@ -242,11 +242,7 @@ func (r *Runtime) prepareExecution() (*ExecutionContext, error) {
 		}
 		containerName = sessionContainerName
 	} else {
-		if r.containerExists(baseContainerName) {
-			containerName = r.containerName()
-		} else {
-			containerName = baseContainerName
-		}
+		containerName = r.foregroundContainerName(baseContainerName)
 	}
 	r.removeStaleGateway(containerName)
 	r.stopExitedSessionGateways()
@@ -448,6 +444,17 @@ func (r *Runtime) prepareVolumes(containerName string, baseContainerName string,
 	}, nil
 }
 
+// foregroundContainerName picks the container for an unnamed foreground
+// session: the base name, unless that container exists or a running session
+// (such as a detached IDE session) holds the default store. A numbered name
+// lets deriveConfigVolumeSuffix give the session its own store.
+func (r *Runtime) foregroundContainerName(baseContainerName string) string {
+	if r.containerExists(baseContainerName) || r.runningConfigKeyExists(defaultConfigKey) {
+		return r.containerName()
+	}
+	return baseContainerName
+}
+
 func (r *Runtime) setConfigVolumeSuffix(containerName string, baseContainerName string) {
 	r.configVolSuffix = r.deriveConfigVolumeSuffix(containerName, baseContainerName)
 	r.configVolReady = true
@@ -463,6 +470,16 @@ func (r *Runtime) currentConfigVolumeSuffix(containerName string, baseContainerN
 func (r *Runtime) deriveConfigVolumeSuffix(containerName string, baseContainerName string) string {
 	if r.run.Ephemeral {
 		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	// IDE tools run detached only because the IDE runs on the host, so an
+	// unnamed IDE session picks its store like a foreground run: the default
+	// store, unless a running session already holds it.
+	if r.run.Background && r.run.SessionName == "" && r.profile.OpensIDE() {
+		if r.runningConfigKeyExists(defaultConfigKey) {
+			logx.Warnf("Another running %s session uses the default config store, so this session gets its own and its chats won't carry over. Stop the other session (`%s ps`, `%s stop <name>`) to keep using the default store.", r.profile.Name, model.AppName, model.AppName)
+			return r.resolvedSessionName()
+		}
+		return ""
 	}
 	// Named sessions (background or explicit --name) get a stable
 	// store suffix derived from the session name so stores persist across

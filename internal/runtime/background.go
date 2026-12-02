@@ -65,7 +65,7 @@ func (r *Runtime) warnPostStartInteractive() {
 	if r.run.Background {
 		return
 	}
-	if r.profile.PostStart == nil || r.profile.PostStart.OpenIDE == "" {
+	if !r.profile.OpensIDE() {
 		return
 	}
 	logx.Warnf("tool %q normally opens the %q IDE on start; this foreground session skips it, so attach the IDE to the container with `enclave %s <container>`",

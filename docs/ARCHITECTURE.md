@@ -35,7 +35,8 @@ flowchart LR
         ProjectDir["Project dir"]
         CacheDir["~/.cache/enclave/&lt;tool&gt;/&lt;hash&gt;"]
         HistoryDir["~/.local/state/enclave/projects/&lt;hash&gt;/&lt;tool&gt;/history"]
-        SSHDir["~/.cache/enclave/ssh"]
+        SSHDir["~/.config/enclave/ssh"]
+        InboxDir["~/.cache/enclave/inbox/&lt;engine&gt;/&lt;hash&gt;<br/>only with --image-inbox"]
     end
 
     subgraph Stores["Persistent stores (host dirs under ~/.local/state/enclave)"]
@@ -55,6 +56,7 @@ flowchart LR
     CacheDir -->|"bind mount"| Tool
     HistoryDir -->|"bind mount"| Tool
     SSHDir -->|"bind mount"| Tool
+    InboxDir -->|"read-only bind mount (/mnt/host-images)"| Tool
     ConfigStore -->|"bind mount"| Tool
     EnvStore -.->|"host-side read/write env file"| Tool
     SharedAuthStore -->|"bind mount (~/.enclave-auth)"| Tool
@@ -120,7 +122,7 @@ The network request flow, restricted and unrestricted, has separate
 | [`build.go`](../internal/app/build.go) | Rebuild detection, agent update planning, stamp commits |
 | [`self_update.go`](../internal/app/self_update.go), [`internal/selfupdate/`](../internal/selfupdate/) | Update policy; channel resolution and checksum-verified atomic install ([Self-update](#self-update)) |
 | [`cleanup.go`](../internal/app/cleanup.go) | `enclave cleanup` |
-| [`ssh.go`](../internal/app/ssh.go) | `enclave ssh-init` |
+| [`ssh.go`](../internal/app/ssh.go) | `enclave ssh-init`; moves a legacy cache-root SSH directory to the config root |
 | [`tools.go`](../internal/app/tools.go) | Lists tool profiles |
 | [`network_cmd.go`](../internal/app/network_cmd.go), [`network_log_cmd.go`](../internal/app/network_log_cmd.go) | `enclave network` subcommands and `network log` |
 | [`internal/cli/network_command.go`](../internal/cli/network_command.go) | Cobra tree for `network` |
@@ -206,6 +208,7 @@ extensions, hence the `//go:build !windows` on
 | [`runtime-assets/build-scripts/`](../runtime-assets/build-scripts/) | Build composition: features, templates, agent tool helpers |
 | [`runtime-assets/auth-reconcile.sh`](../runtime-assets/auth-reconcile.sh) | Shared auth reconciliation; skips placeholder files, and recognizes custom placeholders via `ENCLAVE_SECRET_PLACEHOLDERS` without real secrets |
 | [`runtime-assets/net.sh`](../runtime-assets/net.sh) | Resolver, host gateway resolution, loopback proxy |
+| [`runtime-assets/clipboard-shim.sh`](../runtime-assets/clipboard-shim.sh) | `xclip` and `wl-paste` shims that serve a fresh image inbox host image for native paste |
 | [`runtime-assets/microvm/alpine/`](../runtime-assets/microvm/alpine/) | QEMU bundle init and builder |
 | [`extensions/tools/<tool>/templates/`](../extensions/tools/) | Settings templates baked into the image |
 | [`docs/`](../docs/) | In the build context for agent help under `/usr/share/doc/enclave/`; [`docs/assets/`](../docs/assets/) is excluded in [`.dockerignore`](../.dockerignore) so logo changes cause no rebuild |

@@ -32,6 +32,13 @@ tokens between runs.
 - Persistent (default): the default foreground session uses
   `config-store/default`. Concurrent sessions that would clobber it get a store
   keyed by session; shared auth stays in the tool-global store.
+- Detached and named sessions: `--name` and unnamed detached sessions get a
+  store keyed by the session name. IDE tools (`postStart.openIDE`, such as
+  Theia) run detached but pick their store like a foreground session: unnamed
+  sessions use `config-store/default`, so state survives `--rebuild` and new
+  containers, and a session started while another running session holds
+  `default` gets its own store. On the experimental QEMU backend running
+  sessions are not detected, so `default` is always used.
 - Ephemeral (`--ephemeral`): a fresh store with a unique key, removed when the
   container exits; `default` is untouched.
 - Layout: before start, and again after a config overlay (which may replace the

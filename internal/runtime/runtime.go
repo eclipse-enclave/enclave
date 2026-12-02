@@ -68,6 +68,10 @@ type Runtime struct {
 	// cached, so the replacement host reaches the allow set too.
 	releaseHostOverrides map[string][]string
 	backend              backend.Backend
+	// releaseImageInboxLock releases the image inbox lock that an
+	// inbox-enabled start holds from creating the inbox until its container
+	// exists; nil while not held.
+	releaseImageInboxLock func()
 }
 
 type ExecutionContext struct {
@@ -217,7 +221,12 @@ func (r *Runtime) acquireSessionStartLock() (func(), error) {
 	if err != nil {
 		return nil, fmt.Errorf("acquire session start lock: %w", err)
 	}
-	return release, nil
+	return func() {
+		if r.releaseImageInboxLock != nil {
+			r.releaseImageInboxLock()
+		}
+		release()
+	}, nil
 }
 
 // Named sessions also share the project/tool gateway config bundle, and
@@ -242,11 +251,7 @@ func (r *Runtime) prepareExecution() (*ExecutionContext, error) {
 		}
 		containerName = sessionContainerName
 	} else {
-		if r.containerExists(baseContainerName) {
-			containerName = r.containerName()
-		} else {
-			containerName = baseContainerName
-		}
+		containerName = r.foregroundContainerName(baseContainerName)
 	}
 	r.removeStaleGateway(containerName)
 	r.stopExitedSessionGateways()
@@ -375,6 +380,9 @@ func (r *Runtime) prepareMounts() (*mountAccumulator, hostGitIdentity, error) {
 		return nil, hostGitIdentity{}, err
 	}
 	r.addSSHMount(mountArgs)
+	if err := r.addImageInboxMount(mountArgs); err != nil {
+		return nil, hostGitIdentity{}, err
+	}
 	if err := r.addCacheMounts(mountArgs); err != nil {
 		return nil, hostGitIdentity{}, err
 	}
@@ -448,6 +456,17 @@ func (r *Runtime) prepareVolumes(containerName string, baseContainerName string,
 	}, nil
 }
 
+// foregroundContainerName picks the container for an unnamed foreground
+// session: the base name, unless that container exists or a running session
+// (such as a detached IDE session) holds the default store. A numbered name
+// lets deriveConfigVolumeSuffix give the session its own store.
+func (r *Runtime) foregroundContainerName(baseContainerName string) string {
+	if r.containerExists(baseContainerName) || r.runningConfigKeyExists(defaultConfigKey) {
+		return r.containerName()
+	}
+	return baseContainerName
+}
+
 func (r *Runtime) setConfigVolumeSuffix(containerName string, baseContainerName string) {
 	r.configVolSuffix = r.deriveConfigVolumeSuffix(containerName, baseContainerName)
 	r.configVolReady = true
@@ -463,6 +482,16 @@ func (r *Runtime) currentConfigVolumeSuffix(containerName string, baseContainerN
 func (r *Runtime) deriveConfigVolumeSuffix(containerName string, baseContainerName string) string {
 	if r.run.Ephemeral {
 		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	// IDE tools run detached only because the IDE runs on the host, so an
+	// unnamed IDE session picks its store like a foreground run: the default
+	// store, unless a running session already holds it.
+	if r.run.Background && r.run.SessionName == "" && r.profile.OpensIDE() {
+		if r.runningConfigKeyExists(defaultConfigKey) {
+			logx.Warnf("Another running %s session uses the default config store, so this session gets its own and its chats won't carry over. Stop the other session (`%s ps`, `%s stop <name>`) to keep using the default store.", r.profile.Name, model.AppName, model.AppName)
+			return r.resolvedSessionName()
+		}
+		return ""
 	}
 	// Named sessions (background or explicit --name) get a stable
 	// store suffix derived from the session name so stores persist across
@@ -834,6 +863,7 @@ func (r *Runtime) backendRequest(ctx *ExecutionContext, detached bool, interacti
 			DisplayName:  r.sessionDisplayName(ctx.ContainerName, detached),
 			Background:   detached,
 			Yolo:         r.yoloEnabled,
+			ImageInbox:   r.run.ImageInbox,
 			Provenance:   r.provenance,
 		},
 		Image:           r.build.ImageName,
@@ -1128,6 +1158,36 @@ func (r *Runtime) addSSHMount(mounts *mountAccumulator) {
 		return
 	}
 	logx.Warnf("SSH not configured. Run '%s ssh-init' to enable SSH operations.", model.AppName)
+}
+
+// addImageInboxMount mounts the project's image inbox on the session's
+// container engine read-only. The container can only read host images the
+// user imported on the host; it has no way to add any itself.
+func (r *Runtime) addImageInboxMount(mounts *mountAccumulator) error {
+	if !r.run.ImageInbox {
+		return nil
+	}
+	if r.backend == nil {
+		return fmt.Errorf("image inbox: no container backend selected")
+	}
+	// Held until the session start lock is released, once the container
+	// exists: a sweep in between would see no session holding the inbox.
+	// Shared, because only sweeps need to wait for a start, not other starts.
+	release, err := util.AcquireSharedFileLock(config.HostImageInboxLockPath(r.host.Home), func() {
+		logx.Infof("Waiting for another enclave command to finish removing image inboxes.")
+	})
+	if err != nil {
+		return fmt.Errorf("acquire image inbox lock: %w", err)
+	}
+	r.releaseImageInboxLock = release
+	inboxDir, err := config.EnsureHostImageInboxDir(r.host.Home, r.backend.Name(), r.project.Hash)
+	if err != nil {
+		return fmt.Errorf("create image inbox: %w", err)
+	}
+	mounts.AddMount(disposableDirMount(inboxDir, model.ContainerImageInboxDir, true))
+	mounts.AddEnv(model.EnvImageInbox, model.ContainerImageInboxDir)
+	logx.Infof("Image inbox mounted read-only at %s", model.ContainerImageInboxDir)
+	return nil
 }
 
 // addUserCommandMount exposes the host session command tree read-only inside

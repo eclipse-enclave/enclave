@@ -105,7 +105,7 @@ func hostAgentTools() []string {
 func agentToolNames(profiles []model.Profile) []string {
 	names := make([]string, 0, len(profiles))
 	for _, profile := range profiles {
-		if profile.PostStart != nil && strings.TrimSpace(profile.PostStart.OpenIDE) != "" {
+		if profile.OpensIDE() {
 			continue
 		}
 		names = append(names, profile.Name)

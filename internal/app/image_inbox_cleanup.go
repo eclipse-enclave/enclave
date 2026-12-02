@@ -32,7 +32,7 @@ func orphanedImageInboxes(inboxes []string, sessions []backend.Session, keep str
 		held[keep] = true
 	}
 	for _, session := range sessions {
-		if sessionHasImageInbox(session) && !sessionHasEnded(session) {
+		if session.ImageInbox && !sessionHasEnded(session) {
 			held[strings.TrimSpace(session.ProjectHash)] = true
 		}
 	}
@@ -66,7 +66,7 @@ func sessionHasEnded(session backend.Session) bool {
 // run inbox-enabled sessions, so another backend plans nothing. When the
 // sessions cannot be listed, nothing is removable and the error is returned.
 func planImageInboxSweep(ctx context.Context, be backend.Backend, home string, keep string) ([]cleanupDir, error) {
-	if !backendRunsImageInboxes(be) {
+	if !isImageInboxEngine(be.Name()) {
 		return nil, nil
 	}
 	inboxes := listSubdirs(config.HostImageInboxEngineDir(home, be.Name()))
@@ -82,10 +82,6 @@ func planImageInboxSweep(ctx context.Context, be backend.Backend, home string, k
 		dirs = append(dirs, cleanupDir{Kind: imageInboxKind, Path: config.HostImageInboxDir(home, be.Name(), hash)})
 	}
 	return dirs, nil
-}
-
-func backendRunsImageInboxes(be backend.Backend) bool {
-	return isImageInboxEngine(be.Name())
 }
 
 func isImageInboxEngine(name string) bool {
@@ -118,13 +114,14 @@ func strayImageInboxEntries(home string) []cleanupDir {
 
 // sweepImageInboxes removes the image inboxes no inbox-enabled session holds.
 // It runs alongside `img import` and `run --background`, whose stdout is
-// parsed, so it reports on stderr only. It holds the image inbox lock exclusively. A starting session holds it shared
-// from creating its inbox until its container exists, so the sweep waits for
-// every start in progress and then sees its session.
+// parsed, so it reports on stderr only. It holds the image inbox lock
+// exclusively. A starting session holds it shared from creating its inbox
+// until its container exists, so the sweep waits for every start in progress
+// and then sees its session.
 func sweepImageInboxes(ctx context.Context, be backend.Backend, home string, keep string) error {
 	// An inbox created after this check belongs to a session that is starting,
 	// which keeps it, so a sweep that skips the lock removes nothing it should.
-	if !backendRunsImageInboxes(be) || len(listSubdirs(config.HostImageInboxEngineDir(home, be.Name()))) == 0 {
+	if !isImageInboxEngine(be.Name()) || len(listSubdirs(config.HostImageInboxEngineDir(home, be.Name()))) == 0 {
 		return nil
 	}
 	release, err := util.AcquireFileLock(config.HostImageInboxLockPath(home), func() {

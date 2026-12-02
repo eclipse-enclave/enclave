@@ -351,7 +351,7 @@ func resolveInboxProject(running []backend.Session, cwd model.Project, requested
 	}
 	byProject := map[string][]backend.Session{}
 	for _, session := range running {
-		if sessionHasImageInbox(session) && strings.TrimSpace(session.ProjectHash) != "" {
+		if session.ImageInbox && strings.TrimSpace(session.ProjectHash) != "" {
 			byProject[session.ProjectHash] = append(byProject[session.ProjectHash], session)
 		}
 	}
@@ -390,7 +390,7 @@ func resolveRequestedInboxSession(running []backend.Session, cwd model.Project, 
 	if err != nil {
 		return backend.Session{}, err
 	}
-	if !sessionHasImageInbox(session) || strings.TrimSpace(session.ProjectHash) == "" {
+	if !session.ImageInbox || strings.TrimSpace(session.ProjectHash) == "" {
 		return backend.Session{}, fmt.Errorf("session %q (%s) has no image inbox; restart it with `%s run --image-inbox`",
 			requested, session.Ref.Name, model.AppName)
 	}
@@ -404,10 +404,6 @@ func inboxCandidateName(session backend.Session) string {
 		return fmt.Sprintf("%s (%s)", name, session.Ref.Name)
 	}
 	return session.Ref.Name
-}
-
-func sessionHasImageInbox(session backend.Session) bool {
-	return session.ImageInbox
 }
 
 // inboxProjectDir returns the project directory a session of the project

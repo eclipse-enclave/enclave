@@ -14,13 +14,30 @@
     "chatSessions/",
     "model-snapshots/",
     "backend-settings.json",
-    "recentworkspace.json"
+    "recentworkspace.json",
+    "oauth-credentials/"
+  ],
+  "shared_auth_dirs": [
+    "oauth-credentials"
   ],
   "settings_file": "",
   "settings_target": "",
   "passthrough_paths": [
     "deployedPlugins/",
     "skills/"
+  ],
+  "callback_ports": [
+    {
+      "port": 1455,
+      "label": "ChatGPT sign-in",
+      "on_conflict": "skip"
+    },
+    {
+      "port": 28932,
+      "label": "MCP sign-in",
+      "on_conflict": "nextFree",
+      "port_env": "THEIA_MCP_OAUTH_CALLBACK_PORT"
+    }
   ],
   "providers": [
     {

@@ -79,6 +79,8 @@ Set the fields the tool needs; see
   [Agent memory](../runtime/stores.md#agent-memory)
   before enabling background memory generation.
 - `passthroughPaths` for `host_config=passthrough`, config-only
+- `callbackPorts` if the tool listens for browser redirects (OAuth) on
+  loopback and its login state is not detectable
 - `hostConfigDir`, `hostCredentialsFile`, `hostOauthJson` for
   `enclave auth import/export`
 - `qemuMinMemoryMiB`, `qemuStoreCacheMmap` if the defaults do not work on the

@@ -26,7 +26,9 @@ bind-mounted into the container (no Docker volumes). Store internals are in
 - `--reset-auth` clears saved auth and persisted env secrets, then injects fresh
   credentials. With shared scope it clears both the shared store and the
   current project or session config store, so stale local credentials cannot
-  reseed shared auth.
+  reseed shared auth. It does not clear
+  [shared auth directories](runtime/stores.md#shared-auth-directories), such as
+  Theia's sign-ins; sign out in the tool instead.
 - `--ephemeral` uses no persistent store at all;
   `--ephemeral --pass-api-key` still injects API keys from env and secrets
   files.
@@ -83,6 +85,13 @@ isolated credentials without this coordination.
 | OpenCode (ChatGPT Pro/Plus) | `localhost:1455/auth/callback` | Automatic when `auth.json` has no `openai` entry |
 | Pi (ChatGPT/Codex OAuth) | port 1455 | Automatic when `auth.json` has no `openai-codex` entry; add `-p 1455` to log in again |
 | Pi (Anthropic OAuth) | port 53692 | Not automatic; add `-p 53692` |
+| Theia, Theia Next (ChatGPT) | `localhost:1455/auth/callback` | Always published; skipped with a warning when 1455 is taken, then paste the redirect URL into Theia |
+| Theia, Theia Next (remote MCP servers) | `127.0.0.1:28932/mcp/oauth/callback` | Always published; when 28932 is taken, the next free port up to 28996, passed to Theia as `THEIA_MCP_OAUTH_CALLBACK_PORT` |
+
+A running Theia session holds 1455 until it stops, so Codex, OpenCode, or Pi
+started meanwhile skip the mapping and cannot complete a ChatGPT browser login,
+as described below. Details:
+[Theia README](../extensions/tools/theia/README.md#sign-in-callbacks).
 
 Only one session at a time can publish a host port, so an automatic mapping is
 best effort. While the port is in use, by another session or by any other

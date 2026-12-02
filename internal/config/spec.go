@@ -66,24 +66,26 @@ type specSandbox struct {
 	Entrypoint *specEntrypoint `json:"entrypoint,omitempty"`
 
 	// enclave-native tool fields
-	ConfigDir          string   `json:"configDir,omitempty"`
-	SkillsDir          string   `json:"skillsDir,omitempty"`
-	MemoryDir          string   `json:"memoryDir,omitempty"`
-	MemoryScope        string   `json:"memoryScope,omitempty"`
-	NoMemoryArgs       []string `json:"noMemoryArgs,omitempty"`
-	StatePaths         []string `json:"statePaths,omitempty"`
-	SettingsFile       string   `json:"settingsFile,omitempty"`
-	SettingsTarget     string   `json:"settingsTarget,omitempty"`
-	YoloFlag           string   `json:"yoloFlag,omitempty"`
-	YoloEnabled        *bool    `json:"yoloEnabled,omitempty"`
-	ContinueArgs       []string `json:"continueArgs,omitempty"`
-	ResumeArgs         []string `json:"resumeArgs,omitempty"`
-	PassthroughPaths   []string `json:"passthroughPaths,omitempty"`
-	QEMUMinMemoryMiB   int      `json:"qemuMinMemoryMiB,omitempty"`
-	QEMUStoreCacheMmap bool     `json:"qemuStoreCacheMmap,omitempty"`
-	HostConfigDir      string   `json:"hostConfigDir,omitempty"`
-	HostCredentials    string   `json:"hostCredentialsFile,omitempty"`
-	HostOAuthJSON      string   `json:"hostOauthJson,omitempty"`
+	ConfigDir          string             `json:"configDir,omitempty"`
+	SkillsDir          string             `json:"skillsDir,omitempty"`
+	MemoryDir          string             `json:"memoryDir,omitempty"`
+	MemoryScope        string             `json:"memoryScope,omitempty"`
+	NoMemoryArgs       []string           `json:"noMemoryArgs,omitempty"`
+	StatePaths         []string           `json:"statePaths,omitempty"`
+	SharedAuthDirs     []string           `json:"sharedAuthDirs,omitempty"`
+	SettingsFile       string             `json:"settingsFile,omitempty"`
+	SettingsTarget     string             `json:"settingsTarget,omitempty"`
+	YoloFlag           string             `json:"yoloFlag,omitempty"`
+	YoloEnabled        *bool              `json:"yoloEnabled,omitempty"`
+	ContinueArgs       []string           `json:"continueArgs,omitempty"`
+	ResumeArgs         []string           `json:"resumeArgs,omitempty"`
+	PassthroughPaths   []string           `json:"passthroughPaths,omitempty"`
+	CallbackPorts      []specCallbackPort `json:"callbackPorts,omitempty"`
+	QEMUMinMemoryMiB   int                `json:"qemuMinMemoryMiB,omitempty"`
+	QEMUStoreCacheMmap bool               `json:"qemuStoreCacheMmap,omitempty"`
+	HostConfigDir      string             `json:"hostConfigDir,omitempty"`
+	HostCredentials    string             `json:"hostCredentialsFile,omitempty"`
+	HostOAuthJSON      string             `json:"hostOauthJson,omitempty"`
 }
 
 type specEntrypoint struct {
@@ -207,6 +209,15 @@ type specOAuthPort struct {
 type specCache struct {
 	Name   string `json:"name"`
 	Target string `json:"target"`
+}
+
+// specCallbackPort is enclave-native: a loopback callback port of the tool,
+// see model.CallbackPortConfig.
+type specCallbackPort struct {
+	Port       int    `json:"port"`
+	Label      string `json:"label,omitempty"`
+	OnConflict string `json:"onConflict,omitempty"` // "skip" (default) | "nextFree"
+	PortEnv    string `json:"portEnv,omitempty"`
 }
 
 type specPort struct {

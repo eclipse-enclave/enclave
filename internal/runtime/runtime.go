@@ -52,6 +52,8 @@ type Runtime struct {
 	userCommandMount      *model.UserCommandMount
 	provenance            map[string]any
 	ideBridgePorts        []string
+	callbackPorts         []string // loopback callback ports published for this session
+	callbackPortEnv       []string // portEnv entries telling the tool its callback ports
 	projectDir            string
 	containerUser         string
 	containerHome         string
@@ -300,6 +302,7 @@ func (r *Runtime) prepareExecution() (*ExecutionContext, error) {
 	r.applyDevcontainerPorts()
 	r.applyProfilePorts()
 	r.applyFeaturePorts()
+	r.applyCallbackPorts()
 	runCtx.Run = r.run
 	if err := r.handler.ValidateRun(runCtx); err != nil {
 		return nil, err
@@ -313,6 +316,7 @@ func (r *Runtime) prepareExecution() (*ExecutionContext, error) {
 	}
 	env := append([]string{}, mountArgs.Env()...)
 	env = append(env, networkResult.Env...)
+	env = append(env, r.callbackPortEnv...)
 	env = append(env, projectEnv...)
 	cleanup := mergeCleanup(prepared.Cleanup, networkResult.Cleanup)
 	return &ExecutionContext{
@@ -444,6 +448,7 @@ func (r *Runtime) prepareVolumes(containerName string, baseContainerName string,
 
 	r.addConfigMount(mountArgs, stores.Config)
 	r.addAuthMount(mountArgs, stores.Auth)
+	r.addSharedAuthDirMounts(mountArgs)
 	r.addFeatureAuthMounts(mountArgs, stores.Features)
 	r.addEnvStore(mountArgs, stores.Env)
 

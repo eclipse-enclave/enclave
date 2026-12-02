@@ -439,3 +439,38 @@ func TestWarnUnknownFilesEntriesPrintsNameOnOneLine(t *testing.T) {
 		t.Errorf("warning = %q, want the name as %q on one line", msgs[0], want)
 	}
 }
+
+func TestNormalizeSharedAuthDirsAtLoad(t *testing.T) {
+	profile := model.Profile{
+		ConfigDir:        ".custom",
+		SharedAuthDirs:   []string{" oauth-credentials/ ", "./tokens"},
+		PassthroughPaths: []string{"settings.json", "oauth-credentials/", "tokens/a.json"},
+	}
+	if err := validateAndNormalizeProfile(&profile); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"oauth-credentials", "tokens"}; !reflect.DeepEqual(profile.SharedAuthDirs, want) {
+		t.Fatalf("shared auth dirs = %q, want %q", profile.SharedAuthDirs, want)
+	}
+	if got := HostConfigPassthroughDefaults(profile); !reflect.DeepEqual(got, []string{"settings.json"}) {
+		t.Fatalf("passthrough = %v, want shared auth dirs excluded", got)
+	}
+}
+
+func TestRejectInvalidSharedAuthDirs(t *testing.T) {
+	for _, profile := range []model.Profile{
+		{SharedAuthDirs: []string{"oauth-credentials"}},
+		{ConfigDir: ".custom", SharedAuthDirs: []string{"../oauth"}},
+		{ConfigDir: ".custom", SharedAuthDirs: []string{"/oauth"}},
+		{ConfigDir: ".custom", SharedAuthDirs: []string{"."}},
+		{ConfigDir: ".custom", SharedAuthDirs: []string{""}},
+		{ConfigDir: ".custom", SharedAuthDirs: []string{"oauth-*"}},
+		{ConfigDir: ".custom", SharedAuthDirs: []string{"+oauth"}},
+		{ConfigDir: ".custom", SharedAuthDirs: []string{"oauth", "oauth/"}},
+		{ConfigDir: ".custom", SharedAuthDirs: []string{"oauth", "oauth/mcp"}},
+	} {
+		if err := validateAndNormalizeProfile(&profile); err == nil {
+			t.Errorf("accepted invalid shared auth dirs: %q", profile.SharedAuthDirs)
+		}
+	}
+}

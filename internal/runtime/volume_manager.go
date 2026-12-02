@@ -181,6 +181,11 @@ func (m volumeManager) configVolumeRelativeDirs() []string {
 			addDirForFile(authFile)
 		}
 	}
+	// Shared auth dirs are mount targets when active and the tool's own
+	// directories otherwise; either way they start owner-only.
+	for _, dir := range m.profile.SharedAuthDirs {
+		addDir(dir)
+	}
 
 	result := make([]string, 0, len(dirs))
 	for dir := range dirs {

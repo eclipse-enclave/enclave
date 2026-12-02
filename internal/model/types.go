@@ -267,12 +267,14 @@ type Profile struct {
 	MemoryScope         string                  `json:"memory_scope,omitempty"`
 	NoMemoryArgs        []string                `json:"no_memory_args,omitempty"`
 	StatePaths          []string                `json:"state_paths,omitempty"`
+	SharedAuthDirs      []string                `json:"shared_auth_dirs,omitempty"`
 	SettingsFile        string                  `json:"settings_file"`
 	SettingsTarget      string                  `json:"settings_target"`
 	PassthroughPaths    []string                `json:"passthrough_paths,omitempty"`
 	QEMUMinMemoryMiB    int                     `json:"qemu_min_memory_mib,omitempty"`
 	QEMUStoreCacheMmap  bool                    `json:"qemu_store_cache_mmap,omitempty"`
 	Ports               []PortConfig            `json:"ports,omitempty"`
+	CallbackPorts       []CallbackPortConfig    `json:"callback_ports,omitempty"`
 	Caches              []CacheConfig           `json:"caches,omitempty"`
 	Providers           []ProviderConfig        `json:"providers"`
 	Secrets             map[string]SecretConfig `json:"secrets,omitempty"`
@@ -416,6 +418,31 @@ type OAuthPortConfig struct {
 	AutoHintWhenNoSession           *bool  `json:"auto_hint_when_no_session,omitempty"`
 	RequireMappingWhenNoCredentials *bool  `json:"require_mapping_when_no_credentials,omitempty"`
 }
+
+// CallbackPortConfig declares a loopback callback port of a tool, such as an
+// OAuth redirect listener the tool binds to 127.0.0.1 inside the container.
+// Sessions that start the tool publish it as 127.0.0.1:P:P and forward it to
+// the container's loopback interface, because the port is part of the
+// redirect URI the host browser follows. OnConflict decides what happens when
+// the host port is taken: skip it, or move to the next free port and tell the
+// tool through PortEnv.
+type CallbackPortConfig struct {
+	Port       int    `json:"port"`
+	Label      string `json:"label,omitempty"`
+	OnConflict string `json:"on_conflict,omitempty"`
+	PortEnv    string `json:"port_env,omitempty"`
+}
+
+// Conflict modes for CallbackPortConfig.OnConflict. An empty value is treated
+// as CallbackPortConflictSkip.
+const (
+	CallbackPortConflictSkip     = "skip"
+	CallbackPortConflictNextFree = "nextFree"
+)
+
+// CallbackPortSearchRange is how many ports above the declared one a nextFree
+// callback port tries before it is skipped.
+const CallbackPortSearchRange = 64
 
 // PortConfig declares a container port a tool or feature publishes to the
 // host. Entries with Publish true are bound on the run path (loopback by

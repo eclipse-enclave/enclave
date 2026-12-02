@@ -222,6 +222,19 @@ func TestNetworkPrintJSONWithoutTool(t *testing.T) {
 	}
 }
 
+// A usage error is not a policy failure: the contract leaves stdout empty even
+// under --json, because pflag sets the flag before cobra rejects the args.
+func TestNetworkPrintJSONUsageErrorLeavesStdoutEmpty(t *testing.T) {
+	setRunningAsRoot(t, false)
+
+	var code int
+	out, errOut := captureOutput(t, func() { code = Run([]string{"network", "print", "--json", "foo"}) })
+
+	if code != 1 || out != "" || !strings.HasPrefix(errOut, "error: ") {
+		t.Fatalf("network print --json foo = %d\nstdout %q\nstderr %q\nwant 1, empty stdout, an `error: ` line", code, out, errOut)
+	}
+}
+
 // Invalid options unrelated to the network must not hide running gateways
 // from status, while print and diff still reject them.
 // TestOnlyNetworkAffectingOptionsChangeThePreview sets every option without

@@ -42,7 +42,12 @@ func Run(args []string) int {
 		if parsed.Action == cli.ActionExtensionManage && parsed.ExtRequest != nil {
 			return reportExtensionResults(*parsed.ExtRequest, nil, err)
 		}
-		return reportStartupError(parsed, "", err)
+		if parsed.Action == cli.ActionImgImport {
+			reportImportFailure(parsed.Options.ImgOptions, imgImportDesktop(), err)
+			return 1
+		}
+		logx.Errorf("%v", err)
+		return 1
 	}
 	for _, warning := range parsed.Warnings {
 		logx.Warnf(warning)

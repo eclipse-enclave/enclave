@@ -346,10 +346,10 @@ func dedupeSorted(values []string) []string {
 	return result
 }
 
-// allPorts folds provider OAuth callback ports into the container ports
-// declared under `ports:`. A declared port is only bound on the host when it
-// sets publish, so that is carried into the rendering rather than left to the
-// port number, which says nothing about it.
+// allPorts folds provider OAuth callback ports and sandbox callback ports into
+// the container ports declared under `ports:`. A declared port is only bound
+// on the host when it sets publish, so that is carried into the rendering
+// rather than left to the port number, which says nothing about it.
 func (c capabilities) allPorts() []string {
 	ports := make([]string, 0, len(c.Spec.Ports))
 	for _, port := range c.Spec.Ports {
@@ -361,6 +361,9 @@ func (c capabilities) allPorts() []string {
 	}
 	for _, provider := range c.Spec.Providers {
 		ports = append(ports, provider.OAuthPorts...)
+	}
+	for _, port := range c.Spec.CallbackPorts {
+		ports = append(ports, strconv.Itoa(port)+" (callback, published on the host)")
 	}
 	return dedupeSorted(ports)
 }

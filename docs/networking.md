@@ -217,6 +217,12 @@ Podman; the `qemu` backend rejects port `0`. Without a host IP, ports bind
 every session with a gateway, and publishing them is an error; see
 [Unrestricted mode](#unrestricted-mode).
 
+Some ports are published without `-p`: ports a tool or feature declares with
+`publish: true`, OAuth callback ports of a tool that is not logged in, and the
+loopback callback ports of tools such as Theia, which every session that starts
+the tool publishes on `127.0.0.1`. See
+[OAuth callback ports](auth.md#oauth-callback-ports).
+
 ## Bridging host ports
 
 ```bash

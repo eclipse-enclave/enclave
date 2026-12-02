@@ -107,6 +107,7 @@ type SpecSummary struct {
 	AllowedDomains        []string
 	DeniedDomains         []string
 	Ports                 []SpecPortSummary
+	CallbackPorts         []int
 	Caches                []SpecCacheSummary
 	CredentialEnv         []string
 	CredentialSources     []SpecCredentialSource
@@ -119,6 +120,7 @@ type SpecSummary struct {
 	MemoryDir             string
 	MemoryScope           string
 	StatePaths            []string
+	SharedAuthDirs        []string
 	PostStartOpenIDE      string
 	Providers             []SpecProviderSummary
 	HostExposure          SpecHostExposure
@@ -263,7 +265,13 @@ func summarizeSpecDocument(doc specDocument) SpecSummary {
 		summary.MemoryDir = strings.TrimSpace(doc.Sandbox.MemoryDir)
 		summary.MemoryScope = strings.TrimSpace(doc.Sandbox.MemoryScope)
 		summary.StatePaths = doc.Sandbox.StatePaths
+		// sharedAuthDirs are writable host mounts shared by every project, so
+		// what the tool writes there reaches its sessions in other projects.
+		summary.SharedAuthDirs = doc.Sandbox.SharedAuthDirs
 		summary.HostExposure.PassthroughPaths = doc.Sandbox.PassthroughPaths
+		for _, port := range doc.Sandbox.CallbackPorts {
+			summary.CallbackPorts = append(summary.CallbackPorts, port.Port)
+		}
 		summary.HostExposure.HostConfigDir = doc.Sandbox.HostConfigDir
 		summary.HostExposure.HostCredentialsFile = doc.Sandbox.HostCredentials
 		summary.HostExposure.HostOAuthJSON = doc.Sandbox.HostOAuthJSON

@@ -371,3 +371,34 @@ func TestSweepImageInboxesWaitsForTheInboxLock(t *testing.T) {
 		t.Fatal("orphaned inbox kept after the lock was released")
 	}
 }
+
+// Every `enclave stop` sweeps, so a project without inboxes must neither
+// create the lock nor wait behind a session start in another project.
+func TestSweepImageInboxesWithoutInboxesSkipsTheLock(t *testing.T) {
+	home := t.TempDir()
+	be := &inboxListingBackend{name: backend.NameDocker}
+	lockPath := config.HostImageInboxLockPath(home)
+
+	if err := sweepImageInboxes(context.Background(), be, home, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(lockPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("sweep without inboxes created the inbox lock: %v", err)
+	}
+
+	release, err := util.AcquireSharedFileLock(lockPath, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	done := make(chan error, 1)
+	go func() { done <- sweepImageInboxes(context.Background(), be, home, "") }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("sweep without inboxes waited for a session start's inbox lock")
+	}
+}

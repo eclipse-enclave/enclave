@@ -122,6 +122,11 @@ func strayImageInboxEntries(home string) []cleanupDir {
 // from creating its inbox until its container exists, so the sweep waits for
 // every start in progress and then sees its session.
 func sweepImageInboxes(ctx context.Context, be backend.Backend, home string, keep string) error {
+	// An inbox created after this check belongs to a session that is starting,
+	// which keeps it, so a sweep that skips the lock removes nothing it should.
+	if !backendRunsImageInboxes(be) || len(listSubdirs(config.HostImageInboxEngineDir(home, be.Name()))) == 0 {
+		return nil
+	}
 	release, err := util.AcquireFileLock(config.HostImageInboxLockPath(home), func() {
 		logx.Noticef("Waiting for an enclave session to finish starting before removing image inboxes.")
 	})

@@ -228,6 +228,10 @@ func contractSessions() []backend.Session {
 // inbox sweep waits for a starting session, and nothing notifies the desktop.
 func TestImgImportFromStdinPrintsOnlyThePath(t *testing.T) {
 	env := setupImgImport(t, contractSessions()...)
+	// The sweep only takes the lock when there is an inbox to judge.
+	if err := os.MkdirAll(env.inboxDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	release, err := util.AcquireSharedFileLock(config.HostImageInboxLockPath(env.home), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -431,9 +431,19 @@ func resolveEphemeralStoreDirs(run model.RunOptions, cleanup model.CleanupOption
 // listSubdirs returns the immediate subdirectory names of dir, or nil when dir
 // does not exist or cannot be read.
 func listSubdirs(dir string) []string {
+	names, _ := readSubdirs(dir)
+	return names
+}
+
+// readSubdirs returns the immediate subdirectory names of dir. A missing dir
+// yields no names and no error.
+func readSubdirs(dir string) ([]string, error) {
 	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	var names []string
 	for _, entry := range entries {
@@ -441,7 +451,7 @@ func listSubdirs(dir string) []string {
 			names = append(names, entry.Name())
 		}
 	}
-	return names
+	return names, nil
 }
 
 type cleanupDir struct {

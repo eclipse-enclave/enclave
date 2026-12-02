@@ -476,6 +476,7 @@ func (r *Runtime) deriveConfigVolumeSuffix(containerName string, baseContainerNa
 	// store, unless a running session already holds it.
 	if r.run.Background && r.run.SessionName == "" && r.profile.OpensIDE() {
 		if r.runningConfigKeyExists(defaultConfigKey) {
+			logx.Warnf("Another running %s session uses the default config store, so this session gets its own and its chats won't carry over. Stop the other session (`%s ps`, `%s stop <name>`) to keep using the default store.", r.profile.Name, model.AppName, model.AppName)
 			return r.resolvedSessionName()
 		}
 		return ""

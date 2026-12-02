@@ -113,14 +113,15 @@ func strayImageInboxEntries(home string) []cleanupDir {
 }
 
 // sweepImageInboxes removes the image inboxes no inbox-enabled session holds.
-// It runs alongside `img import` and `run --background`, whose stdout is
-// parsed, so it reports on stderr only. It holds the image inbox lock
-// exclusively. A starting session holds it shared from creating its inbox
+// It runs from `run`, `stop`, `img import`, and `cleanup`; `img import` and
+// `run --background` stdout is parsed, so it reports on stderr only. It holds
+// the image inbox lock exclusively. A starting session holds it shared from creating its inbox
 // until its container exists, so the sweep waits for every start in progress
 // and then sees its session.
 func sweepImageInboxes(ctx context.Context, be backend.Backend, home string, keep string) error {
 	// An inbox created after this check belongs to a session that is starting,
-	// which keeps it, so a sweep that skips the lock removes nothing it should.
+	// which keeps it, so skipping the lock never misses an inbox it should
+	// remove.
 	if !isImageInboxEngine(be.Name()) || len(listSubdirs(config.HostImageInboxEngineDir(home, be.Name()))) == 0 {
 		return nil
 	}

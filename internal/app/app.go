@@ -42,12 +42,7 @@ func Run(args []string) int {
 		if parsed.Action == cli.ActionExtensionManage && parsed.ExtRequest != nil {
 			return reportExtensionResults(*parsed.ExtRequest, nil, err)
 		}
-		if parsed.Action == cli.ActionImgImport {
-			reportImportFailure(parsed.Options.ImgOptions, imgImportDesktop(), err)
-			return 1
-		}
-		logx.Errorf("%v", err)
-		return 1
+		return reportFailure(parsed, err)
 	}
 	for _, warning := range parsed.Warnings {
 		logx.Warnf(warning)
@@ -259,6 +254,12 @@ func reportStartupError(parsed cli.Result, projectDir string, err error) int {
 		resolveProject := func() (model.Project, error) { return config.ResolveProjectFromDir(projectDir) }
 		return writeNetworkPolicyEnvelope(os.Stdout, networkPolicyEnvelope{}, resolveProject, err)
 	}
+	return reportFailure(parsed, err)
+}
+
+// reportFailure reports an error on stderr; `img import` also notifies the
+// desktop.
+func reportFailure(parsed cli.Result, err error) int {
 	if parsed.Action == cli.ActionImgImport {
 		reportImportFailure(parsed.Options.ImgOptions, imgImportDesktop(), err)
 		return 1

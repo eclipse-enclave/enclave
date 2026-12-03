@@ -51,6 +51,8 @@ override_dh_auto_install:
 	install -D -m 0644 .dockerignore $(CURDIR)/debian/enclave/usr/share/enclave/.dockerignore
 	install -D -m 0644 LICENSE $(CURDIR)/debian/enclave/usr/share/doc/enclave/LICENSE
 	install -D -m 0644 NOTICE.md $(CURDIR)/debian/enclave/usr/share/doc/enclave/NOTICE.md
+	install -D -m 0644 packaging/appstream/dev.eclipse.enclave.metainfo.xml \
+		$(CURDIR)/debian/enclave/usr/share/metainfo/dev.eclipse.enclave.metainfo.xml
 	mkdir -p $(CURDIR)/debian/enclave/usr/share/enclave/docs
 	cp -a docs/. $(CURDIR)/debian/enclave/usr/share/enclave/docs/
 	chmod -R u+rwX,go+rX $(CURDIR)/debian/enclave/usr/share/enclave/docs

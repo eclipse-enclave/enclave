@@ -106,7 +106,7 @@ The network request flow, restricted and unrestricted, has separate
 | [`internal/appassets/`](../internal/appassets/) | Registers the embedded filesystem, its content key, and extraction modes |
 | [`internal/config/embedded_assets.go`](../internal/config/embedded_assets.go) | Extracts assets into the content-keyed cache ([details](DEV.md#how-the-binary-finds-its-assets)) |
 | [`internal/legacyassets/`](../internal/legacyassets/) | Removes only exact, known files of older source installs; keeps unknown files, never follows symlinks or recurses |
-| [`debian/`](../debian/), [`packaging/rpm/`](../packaging/rpm/), [`packaging/scoop/`](../packaging/scoop/) | Packaging; the release workflows fill URLs and hashes into the Scoop template |
+| [`debian/`](../debian/), [`packaging/rpm/`](../packaging/rpm/), [`packaging/scoop/`](../packaging/scoop/), [`packaging/appstream/`](../packaging/appstream/) | Packaging; the release workflows fill URLs and hashes into the Scoop template, and both Linux packages install the AppStream metainfo |
 | [`scripts/version.sh`](../scripts/version.sh) | The only version source ([Versions](RELEASING.md#versions)) |
 | [`.github/workflows/`](../.github/workflows/), [`.github/actions/publish-downloads/`](../.github/actions/publish-downloads/) | Release builds and uploads ([RELEASING.md](RELEASING.md)) |
 

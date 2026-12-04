@@ -147,6 +147,10 @@ func secretsFileDisplay(path string) string {
 	case errors.Is(err, fs.ErrNotExist):
 		return path + " (missing)"
 	case err != nil:
+		var pathErr *fs.PathError
+		if errors.As(err, &pathErr) {
+			err = pathErr.Err
+		}
 		return fmt.Sprintf("%s (unreadable: %v)", path, err)
 	case info.IsDir():
 		return path + " (not a file)"

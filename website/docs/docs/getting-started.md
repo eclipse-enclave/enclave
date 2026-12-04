@@ -220,6 +220,24 @@ enclave tools add eclipse-enclave/enclave-extensions --name amp
 enclave --tool amp
 ```
 
+### Ask your agent about Enclave
+
+You don't have to leave the session to look something up. Every built-in agent
+ships an `enclave-help` skill. It answers questions from the Enclave
+documentation bundled in the image, so the answers match your version and need
+no network access. Ask in plain language, or invoke the skill
+directly (`/enclave-help` in Claude Code):
+
+```text
+/enclave-help How do I mount ~/datasets read-only into this session?
+```
+
+The agent cannot change host-side settings such as the network allowlist or
+secrets from inside the sandbox. For those, it tells you which `enclave` command
+or config file to change on the host. See
+[Ask the agent about Enclave](https://github.com/eclipse-enclave/enclave/blob/main/docs/tools.md#ask-the-agent-about-enclave)
+for details.
+
 ### Resume a previous session
 
 ```bash

@@ -162,6 +162,10 @@ They are never copied into the container as files.
 | 2 | `~/.local/state/enclave/secrets/global/<tool>.env` | One agent, all projects |
 | 3 | `~/.local/state/enclave/secrets/projects/<hash>/<tool>.env` | One agent, one project |
 
+`enclave info` prints the resolved paths for the current project and tool,
+including `<hash>`, and marks missing files. Paths differ on macOS; see
+[Host directories](configuration.md#host-directories).
+
 Later layers override earlier ones. The format is standard `.env` (`KEY=VALUE`,
 `#` comments, optional `export`, single or double quotes). A value in
 `global.env` is enough as long as an active extension declares the secret.

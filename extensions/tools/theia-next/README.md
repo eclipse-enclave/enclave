@@ -129,17 +129,55 @@ declare hosts or keys for the following providers, so they need extra setup:
 - **Hugging Face** (experimental): allow `huggingface.co`, then set the key in
   Theia's settings or pass `HUGGINGFACE_API_KEY` with `--pass-env`.
 
-## IDE Preferences
+## Skills
 
-Preference overrides passed to Theia via `--session-preference` are merged from
-(highest wins):
+Enclave composes [managed skills](../../../docs/tool-config.md#managed-skills),
+including the bundled `enclave-help`, into `~/.theia-ide-next/skills`, which
+Theia reads as user skills. Enclave rebuilds that directory on every start and
+mounts it read-only unless host config passthrough is on, so add skills on the
+host as described there. With passthrough, the host's
+`~/.theia-ide-next/skills/` is included too.
 
-1. Project: `~/.config/enclave/projects/<hash>/config.json` under `{"theia":{"preferences":{...}}}`
-2. Global:  `~/.config/enclave/tools/theia/preferences.json` (flat map, honors `$XDG_CONFIG_HOME`)
-3. Built-in default: `ai-features.chat.defaultToolConfirmation=always_allow`
+Theia also reads skills from `~/.agents/skills`, where its AI registry installs
+them. Enclave does not persist `~/.agents`, so anything there is lost with the
+container; keep skills you need across sessions as managed skills.
 
-Note: the preference config is shared with the `theia` tool; both variants
-read from the same files.
+`enclave-help` reads the docs bundled at `/usr/share/doc/enclave`, which is
+outside the workspace. The agent needs shell access (the Coder agent has it in
+yolo sessions, see [IDE preferences](#ide-preferences)) or the path in the
+`ai-features.workspaceFunctions.allowedExternalPaths` preference. With
+`--no-yolo`, Enclave sends no preferences, so set that one in Theia's own
+settings.
+
+## IDE preferences
+
+When Enclave opens the IDE, it passes session preferences with
+`--session-preference`. They let the in-IDE agent act without per-action
+confirmation, so they are sent only in yolo sessions (the default). With
+`--no-yolo` nothing is sent, not even your overrides.
+
+| Preference | Built-in default |
+|------------|------------------|
+| `ai-features.AiEnable.enableAI` | `true` |
+| `ai-features.agentMode.enabled` | `true` |
+| `ai-features.chat.defaultChatAgent` | `"Coder"` |
+| `ai-features.chat.defaultToolConfirmation` | `"always_allow"` |
+| `ai-features.chat.toolConfirmation` | `{"shellExecute": "always_allow"}` |
+| `ai-features.agentSettings` | `{"Coder": {"capabilityOverrides": {"shell-execution": true}}}` |
+
+Overrides, highest wins:
+
+1. Project: `~/.config/enclave/projects/<hash>/config.json` under
+   `{"theia":{"preferences":{...}}}`
+2. Global: `~/.config/enclave/tools/theia/preferences.json` (flat map)
+3. Built-in defaults
+
+An override replaces a preference's whole value (objects are not merged), and
+a default can be changed but not removed. On macOS the config root differs; see
+[Host directories](../../../docs/configuration.md#host-directories).
+
+The override files are shared with the `theia` tool; both variants read
+`tools/theia/preferences.json` and the same `theia` key in project config.
 
 ## Files
 
@@ -149,3 +187,4 @@ read from the same files.
 | `install.sh` | No-op (Theia installs at attach time) |
 | `gateway-allowlist.conf` | DNS allowlist for network isolation |
 | `entrypoint.d/setup.sh` | Runtime setup (creates config dir) |
+| `skills/enclave-help/SKILL.md` | Bundled skill that answers questions from the Enclave docs |

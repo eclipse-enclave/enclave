@@ -138,7 +138,13 @@ func resolveEnvFileTarget(path string) (target string, linked bool, err error) {
 			return "", false, err
 		}
 		if !filepath.IsAbs(next) {
-			next = filepath.Join(filepath.Dir(target), next)
+			// The kernel follows ".." from the real directory, which differs
+			// from the textual parent when the directory is itself a symlink.
+			dir := filepath.Dir(target)
+			if realDir, err := filepath.EvalSymlinks(dir); err == nil {
+				dir = realDir
+			}
+			next = filepath.Join(dir, next)
 		}
 		target, linked = next, true
 	}

@@ -157,6 +157,51 @@ func TestEditEnvFileKeepsSymlink(t *testing.T) {
 	}
 }
 
+func TestEditEnvFileRelativeLinkInSymlinkedDirectory(t *testing.T) {
+	root := t.TempDir()
+	dotfiles := filepath.Join(root, "dotfiles", "enclave")
+	target := filepath.Join(dotfiles, "shared", "global.env")
+	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("OTHER=1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dotfiles, "secrets"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "shared", "global.env"), filepath.Join(dotfiles, "secrets", "global.env")); err != nil {
+		t.Fatal(err)
+	}
+	state := filepath.Join(root, "state")
+	if err := os.MkdirAll(state, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(dotfiles, "secrets"), filepath.Join(state, "secrets")); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(state, "secrets", "global.env")
+
+	if _, err := EditEnvFile(root, path, []string{"KEY"}, []string{"KEY"}, "v"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(state, "shared")); !os.IsNotExist(err) {
+		t.Fatalf("set wrote beside the textual parent: err = %v", err)
+	}
+	values, err := ReadAllEnvFromFile(path)
+	if err != nil || values["KEY"] != "v" || values["OTHER"] != "1" {
+		t.Fatalf("values read through the link = %v, err = %v", values, err)
+	}
+
+	removed, err := EditEnvFile(root, path, []string{"KEY"}, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(removed) != 1 || removed[0].Key != "KEY" || removed[0].Value != "v" {
+		t.Fatalf("removed = %v", removed)
+	}
+}
+
 func TestEditEnvFileNoopLeavesFileAlone(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "claude.env")
@@ -223,8 +268,12 @@ func TestEditEnvFileSymlinkSurvivesEmptying(t *testing.T) {
 		t.Fatalf("target values = %v, err = %v", values, err)
 	}
 
+	realTarget, err := filepath.EvalSymlinks(target)
+	if err != nil {
+		t.Fatal(err)
+	}
 	resolved, linked, err := resolveEnvFileTarget(link)
-	if err != nil || !linked || filepath.Clean(resolved) != filepath.Clean(target) {
+	if err != nil || !linked || resolved != realTarget {
 		t.Fatalf("resolve = %q, %v, %v", resolved, linked, err)
 	}
 }

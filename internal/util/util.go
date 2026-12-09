@@ -270,14 +270,22 @@ func ParseEnvFile(path string) ([]string, error) {
 	return out, nil
 }
 
+// RedactSecret masks value for display. Values of 24 characters or more keep
+// four characters at each end. Shorter ones keep an eighth per end, so no more
+// than a quarter is shown, and are fully masked below two per end.
 func RedactSecret(value string) string {
 	if value == "" {
 		return "<empty>"
 	}
-	if len(value) > 8 {
-		return value[:4] + "..." + value[len(value)-4:]
+	runes := []rune(value)
+	keep := 4
+	if len(runes) < 24 {
+		keep = len(runes) / 8
 	}
-	return "****"
+	if keep < 2 {
+		return "****"
+	}
+	return string(runes[:keep]) + "..." + string(runes[len(runes)-keep:])
 }
 
 func TitleCase(value string) string {

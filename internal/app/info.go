@@ -52,7 +52,7 @@ func runInfo(ctx *AppContext, opts model.Options) int {
 		globalSecretsToolFile = config.HostSecretsGlobalFile(home, opts.Tool)
 		projectSecretsFile = config.HostSecretsProjectFile(home, project.Hash, opts.Tool)
 		configStoreDir = hoststore.Dir(home, backend.StoreKey{Owner: opts.Tool, ProjectHash: project.Hash}, backend.StoreKindConfig)
-		envStoreDir = hoststore.Dir(home, backend.StoreKey{Owner: opts.Tool, ProjectHash: project.Hash}, backend.StoreKindEnv)
+		envStoreDir = hoststore.Dir(home, backend.EnvStoreKey(opts.Tool, project.Hash), backend.StoreKindEnv)
 		authStoreDir = hoststore.Dir(home, backend.StoreKey{Owner: opts.Tool, Suffix: authName}, backend.StoreKindAuth)
 	}
 

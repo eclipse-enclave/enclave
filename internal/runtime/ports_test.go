@@ -235,6 +235,37 @@ func TestApplyPortHintsLeavesUserMappingsAlone(t *testing.T) {
 	}
 }
 
+func TestSkippedPortHintIsNotMappedByDeclaredPorts(t *testing.T) {
+	held := heldLoopbackPort(t)
+	heldNumber, err := strconv.Atoi(held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := portHintRuntime(t, held)
+	r.devcontainer = &model.DevcontainerConfig{ForwardPorts: []string{held, "3000"}}
+	r.profile.Ports = []model.PortConfig{{Container: heldNumber, Publish: true, Label: "tool"}}
+	r.features = []model.Extension{{
+		Ports: []model.PortConfig{{Container: heldNumber, Publish: true, Label: "feature"}},
+	}}
+	runCtx := model.RunContext{AuthState: model.AuthState{
+		Providers: map[string]model.ProviderAuthState{"openai-codex": {HasEnvCredential: true}},
+	}}
+
+	out := captureStdout(t, func() {
+		r.applyPortHints(&runCtx)
+		r.applyDevcontainerPorts()
+		r.applyProfilePorts()
+		r.applyFeaturePorts()
+	})
+
+	if len(r.run.Ports) != 1 || r.run.Ports[0] != "3000" {
+		t.Fatalf("expected only the other devcontainer port to be mapped, got %v", r.run.Ports)
+	}
+	if strings.Contains(out, "Devcontainer port forwarding: "+held) || strings.Contains(out, "Publishing declared port "+held) {
+		t.Fatalf("expected no mapping message for the skipped port %s, got %q", held, out)
+	}
+}
+
 func TestApplyProfilePortsInjectsPublishedPorts(t *testing.T) {
 	r := &Runtime{
 		profile: model.Profile{

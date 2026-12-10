@@ -87,6 +87,8 @@ isolated credentials without this coordination.
 Only one session at a time can publish a host port, so an automatic mapping is
 best effort. While the port is in use, by another session or by any other
 program, a session starts without the mapping and names the port in a message.
+The port then stays unmapped even if a devcontainer `forwardPorts` entry, the
+tool, or a feature declares it as well.
 A browser login that calls back to the port cannot complete in that session:
 stop the session that holds the port (`enclave ps --json` lists the ports of
 each session) and start again, or use a login of the tool that needs no

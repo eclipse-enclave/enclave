@@ -76,6 +76,9 @@ type Runtime struct {
 	// releasePortHintLocks holds the release of the port hint lock for each
 	// port the session auto-mapped; see acquirePortHintLock.
 	releasePortHintLocks []func()
+	// skippedPortHints lists the hinted ports that applyPortHints left
+	// unmapped because they are in use on the host.
+	skippedPortHints []string
 }
 
 type ExecutionContext struct {
@@ -644,9 +647,16 @@ func secretReleases(mapping SecretMapping) []backend.SecretRelease {
 	return secrets
 }
 
+// addUniquePort maps a port that the devcontainer, the tool or a feature
+// declares, unless the run maps it already. A hinted port that is in use
+// stays unmapped: mapping it here would fail the start that applyPortHints
+// just kept alive.
 func (r *Runtime) addUniquePort(port string, message string, args ...any) {
 	hasHost, hasContainer, hasExact := util.PortMappingState(r.run.Ports, port)
 	if hasExact || hasHost || hasContainer {
+		return
+	}
+	if slices.Contains(r.skippedPortHints, port) {
 		return
 	}
 	r.run.Ports = append(r.run.Ports, port)
@@ -673,7 +683,7 @@ func (r *Runtime) applyPortHints(runCtx *model.RunContext) {
 		if holder != "" {
 			release()
 			r.logSkippedPortHint(port, holder, runCtx.AuthState)
-			runCtx.SkippedPortHints = append(runCtx.SkippedPortHints, port)
+			r.skippedPortHints = append(r.skippedPortHints, port)
 			continue
 		}
 		r.releasePortHintLocks = append(r.releasePortHintLocks, release)
@@ -681,6 +691,7 @@ func (r *Runtime) applyPortHints(runCtx *model.RunContext) {
 		logx.Infof("Auto-mapped port %s for %s", port, util.TitleCase(r.profile.Name))
 	}
 	runCtx.Run = r.run
+	runCtx.SkippedPortHints = r.skippedPortHints
 }
 
 // acquirePortHintLock takes the lock that a session holds from finding a

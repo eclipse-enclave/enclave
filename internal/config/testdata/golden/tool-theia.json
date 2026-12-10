@@ -4,6 +4,7 @@
   "yolo_flag": "",
   "yolo_enabled": null,
   "config_dir": ".theia-ide",
+  "skills_dir": ".theia-ide/skills",
   "state_paths": [
     "globalStorage/",
     "plugin-storage/",
@@ -18,7 +19,8 @@
   "settings_file": "",
   "settings_target": "",
   "passthrough_paths": [
-    "deployedPlugins/"
+    "deployedPlugins/",
+    "skills/"
   ],
   "providers": [
     {

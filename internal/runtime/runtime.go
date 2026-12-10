@@ -831,7 +831,7 @@ func (r *Runtime) runContainer(runCtx context.Context, ctx *ExecutionContext, re
 	// returns: Run blocks for the whole foreground session, and holding the
 	// lock that long would stall every other session start for this tool and
 	// project. The deferred release in Execute only backstops error paths.
-	_, err := be.Run(runCtx, r.backendRequest(ctx, false, true), backend.AttachIO{TTY: true, HostEnv: r.agentHostEnv(), OnStarted: func() {
+	_, err := be.Run(runCtx, r.backendRequest(ctx, false, true), backend.AttachIO{TTY: AttachTTY(), HostEnv: r.agentHostEnv(), OnStarted: func() {
 		releaseStartLock()
 		r.announcePublishedPorts(ctx.ContainerName)
 	}})

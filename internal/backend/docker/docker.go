@@ -808,10 +808,7 @@ func foregroundDetachKeys(attach backend.AttachIO) string {
 // runForeground returns the ID of the container it created, if any.
 func runForeground(ctx context.Context, config *dockercmd.ContainerConfig, hostConfig *dockercmd.HostConfig, name string, attach backend.AttachIO, onStarted func(id string)) (string, error) {
 	if attach.In == nil && attach.Out == nil && attach.Err == nil {
-		if attach.TTY {
-			return dockercmd.RunInteractiveWithStartHook(ctx, config, hostConfig, name, foregroundDetachKeys(attach), attach.CommandEnv(), onStarted)
-		}
-		return dockercmd.RunWithStartHook(ctx, config, hostConfig, name, onStarted)
+		return dockercmd.RunInteractiveWithStartHook(ctx, config, hostConfig, name, attach.TTY, foregroundDetachKeys(attach), attach.CommandEnv(), onStarted)
 	}
 	in := attach.In
 	out := attach.Out

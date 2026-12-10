@@ -68,7 +68,7 @@ func TestRunInteractiveWithStartHookWaitsForRunningContainer(t *testing.T) {
 	t.Setenv("STUB_RUN_EXIT", "0")
 
 	startedID := ""
-	createdID, err := RunInteractiveWithStartHook(context.Background(), &ContainerConfig{Image: "example:test"}, nil, "session", "", nil, func(id string) {
+	createdID, err := RunInteractiveWithStartHook(context.Background(), &ContainerConfig{Image: "example:test"}, nil, "session", true, "", nil, func(id string) {
 		startedID = id
 	})
 	if err != nil {
@@ -88,7 +88,7 @@ func TestRunInteractiveWithStartHookSkipsHookWhenRunFailsBeforeStart(t *testing.
 	t.Setenv("STUB_RUN_EXIT", "125")
 
 	called := false
-	createdID, err := RunInteractiveWithStartHook(context.Background(), &ContainerConfig{Image: "example:test"}, nil, "session", "", nil, func(string) {
+	createdID, err := RunInteractiveWithStartHook(context.Background(), &ContainerConfig{Image: "example:test"}, nil, "session", true, "", nil, func(string) {
 		called = true
 	})
 	if err == nil {
@@ -182,6 +182,33 @@ func TestRunWithIOAndStartHookSetsDetachKeysOnlyWithTTY(t *testing.T) {
 			got := strings.Contains(string(args), "--detach-keys ctrl-x")
 			if got != tty {
 				t.Fatalf("detach keys set = %v, want %v (args %s)", got, tty, args)
+			}
+		})
+	}
+}
+
+// Without a terminal the session still gets stdin, but no TTY: the engine
+// refuses one when stdin is not a terminal.
+func TestRunInteractiveWithStartHookAllocatesTTYOnlyWhenAsked(t *testing.T) {
+	for _, tty := range []bool{false, true} {
+		t.Run(map[bool]string{false: "without TTY", true: "with TTY"}[tty], func(t *testing.T) {
+			withRunStartHookStub(t)
+			argsLog := filepath.Join(t.TempDir(), "args")
+			t.Setenv("STUB_RUN_ARGS", argsLog)
+			if _, err := RunInteractiveWithStartHook(context.Background(), &ContainerConfig{Image: "example:test"}, nil, "session", tty, "ctrl-x", nil, nil); err != nil {
+				t.Fatalf("RunInteractiveWithStartHook returned error: %v", err)
+			}
+			args, err := os.ReadFile(argsLog)
+			if err != nil {
+				t.Fatalf("read run args: %v", err)
+			}
+			if !strings.Contains(string(args), "--interactive") {
+				t.Fatalf("stdin not attached (args %s)", args)
+			}
+			for _, flag := range []string{"--tty", "--detach-keys ctrl-x"} {
+				if got := strings.Contains(string(args), flag); got != tty {
+					t.Fatalf("%s set = %v, want %v (args %s)", flag, got, tty, args)
+				}
 			}
 		})
 	}

@@ -56,13 +56,13 @@ func (r *Runtime) Exec(target ExecTarget) error {
 	if !ok {
 		return fmt.Errorf("backend %s does not support exec", be.Name())
 	}
-	// An exec occupies the terminal with an interactive TTY into the session, so
-	// it is marked like a session that owns the terminal from the start.
+	// An exec occupies the terminal like a session that owns it from the start,
+	// so it is marked the same way.
 	restoreTint := termtint.Begin(sessionTint)
 	defer restoreTint()
 	// The backend syncs session credentials after the exec completes, deriving
 	// the involved stores from the running container.
-	return execer.Exec(context.Background(), backend.SessionRef{Name: containerName}, backend.ExecRequest{Argv: cmdArgs, User: user, TTY: true}, backend.AttachIO{})
+	return execer.Exec(context.Background(), backend.SessionRef{Name: containerName}, backend.ExecRequest{Argv: cmdArgs, User: user, TTY: AttachTTY()}, backend.AttachIO{})
 }
 
 // resolveExecTarget finds the running containers for this tool and project

@@ -37,6 +37,10 @@ passed to `attach`, `exec --name`, `stop`, and `theia`. `ps` also filters by
 `--name` and `--tool`. Name resolution, `stop` scope, and signals:
 [Sessions](persistence.md#sessions).
 
+`run`, `continue`, `resume`, `shell`, and `exec` allocate a TTY only when
+stdin and stdout are terminals; from a script they pass the streams through.
+See [Sessions without a terminal](integration.md#sessions-without-a-terminal).
+
 `attach` takes `--detach-keys <sequence>` (default `ctrl-\`) and `--tool` to
 disambiguate a name; when the session has exited, it stops the gateway.
 `ps`, `stop`, `attach`, and `exec` take `--backend` for one invocation; see

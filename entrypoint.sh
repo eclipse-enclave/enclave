@@ -79,6 +79,10 @@ if { [ -n "${ENCLAVE_RUNTIME_UID:-}" ] || [ -n "${ENCLAVE_RUNTIME_GID:-}" ]; } &
     exec sudo -E -u "$target_user" -- "$0" "$@"
 fi
 
+# Stdout belongs to the session command: without a TTY a caller may capture
+# it. This script's own messages go to stderr until the final exec.
+exec 3>&1 1>&2
+
 if [ "${ENCLAVE_DNS_GATEWAY:-}" = "1" ] && command -v enclave_ensure_local_resolver >/dev/null 2>&1; then
     enclave_ensure_local_resolver
 fi
@@ -720,4 +724,4 @@ if [ -t 0 ] && [ -t 1 ]; then
     echo ""
 fi
 
-exec "$@"
+exec "$@" 1>&3 3>&-

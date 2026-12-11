@@ -9,10 +9,26 @@ schemaVersion: "1"
 kind: mixin
 name: theia-dev
 displayName: Theia Development
-description: Headers for building Theia and other Electron apps (native-keymap, keytar)
+description: Build and run Theia and other Electron apps (native module headers, Electron runtime, Xvfb)
 defaultEnabled: false
 priority: 75
 aptPackages:
   - libx11-dev
   - libxkbfile-dev
   - libsecret-1-dev
+  - libgtk-3-0
+  - libnss3
+  - libasound2
+  - libgbm1
+  - xvfb
+  - xauth
+network:
+  allowedDomains:
+    - schemastore.org
+    - open-vsx.org
+    - openvsx.eclipsecontent.org
+    - electronjs.org
+environment:
+  variables:
+    NX_CACHE_DIRECTORY: /tmp/nx-cache
+    NX_WORKSPACE_DATA_DIRECTORY: /tmp/nx-workspace-data

@@ -30,7 +30,7 @@ Extensions add agents, development tools, and host commands to Enclave.
 | `gitlab-cli` | 50 | opt-in | GitLab CLI (`glab`) |
 | `node-dev` | 70 | on | Node.js dev tools: nvm, typescript, yarn, pnpm |
 | `python-dev` | 70 | on | Python dev tools: black, ruff, mypy, pytest, pre-commit |
-| `theia-dev` | 75 | opt-in | Headers for building Theia and other Electron apps: libx11, libxkbfile, libsecret |
+| `theia-dev` | 75 | opt-in | Build and run Theia and other Electron apps: native module headers, Electron runtime libraries, Xvfb, Theia's download domains |
 
 Select features with the `features` key or `--features`
 ([List options](../configuration.md#list-options)). Built-in tools are listed

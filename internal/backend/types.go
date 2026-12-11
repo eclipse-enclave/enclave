@@ -510,9 +510,9 @@ type SeedItem struct {
 	Mode     fs.FileMode
 }
 
-// ErrInterrupted reports a session start aborted by SIGINT, SIGTERM or SIGHUP
-// before the session container was running. The backend has already torn down
-// what it started.
+// ErrInterrupted reports a session start aborted by SIGINT, SIGTERM, SIGHUP or
+// SIGQUIT before the session container was running. The backend has already
+// torn down what it started.
 var ErrInterrupted = errors.New("interrupted before the session started")
 
 // ExitCodeInterrupted is the shell convention for a process ended by SIGINT. It

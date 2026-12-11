@@ -19,9 +19,11 @@ import (
 	"time"
 )
 
-// A SIGTERM or SIGHUP aimed at the enclave process while a session is attached
-// must reach the engine child, which proxies it into the container. The test
-// survives the signal the way the runtime does, through signal.NotifyContext.
+// A SIGTERM, SIGHUP or SIGQUIT aimed at the enclave process while a session is
+// attached must reach the engine child, which proxies it into the container.
+// SIGQUIT is what Ctrl-\ at a terminal sends to a session without a TTY. The
+// test survives the signal the way the runtime does, through
+// signal.NotifyContext.
 func TestRunInteractiveForwardsProcessSignalsToChild(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -29,6 +31,7 @@ func TestRunInteractiveForwardsProcessSignalsToChild(t *testing.T) {
 	}{
 		{"TERM", syscall.SIGTERM},
 		{"HUP", syscall.SIGHUP},
+		{"QUIT", syscall.SIGQUIT},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -40,6 +43,7 @@ case "$1" in
 run)
 	trap 'printf TERM >> "$STUB_SIGNAL_LOG"; exit 0' TERM
 	trap 'printf HUP >> "$STUB_SIGNAL_LOG"; exit 0' HUP
+	trap 'printf QUIT >> "$STUB_SIGNAL_LOG"; exit 0' QUIT
 	touch "$STUB_STARTED_MARKER"
 	while :; do sleep 0.05; done
 	;;
@@ -55,7 +59,7 @@ exit 0
 			t.Setenv("STUB_STARTED_MARKER", started)
 			t.Setenv("STUB_SIGNAL_LOG", signalLog)
 
-			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 			t.Cleanup(stop)
 
 			result := make(chan error, 1)

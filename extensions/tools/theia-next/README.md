@@ -32,8 +32,10 @@ omitted when exactly one enclave container is running).
 
 To build Theia itself in the container (`npm ci`, `npm run build`), enable the
 opt-in `theia-dev` feature for this tool. It provides the headers
-`native-keymap` and `keytar` need. Add this to `~/.config/enclave/config.json`
-and start the next session with `--rebuild`:
+`native-keymap` and `keytar` need, the libraries and Xvfb to run the Electron
+app headless, and the domains a Theia build downloads from (see
+[theia-dev](../../features/theia-dev/README.md)). Add this to
+`~/.config/enclave/config.json` and start the next session with `--rebuild`:
 
 ```json
 { "tool_overrides": { "theia-next": { "features": ["+theia-dev"] } } }

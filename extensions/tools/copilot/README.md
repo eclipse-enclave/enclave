@@ -82,8 +82,8 @@ For a persistent opt-in, add `"memory": true` to a
 This global patch enables memory for all projects unless overridden by a
 project-specific setting. It does not make the stored memories project-scoped.
 
-The extension's `enclave-help` skill is installed alongside managed skills in
-`~/.copilot/skills`.
+Managed skills, including the default `enclave-help` feature's skill, are
+mounted at `~/.copilot/skills`.
 
 ## Network Access
 
@@ -108,5 +108,4 @@ before enabling memory.
 | `gateway-allowlist.conf` | DNS allowlist for network isolation |
 | `templates/settings.json` | Default Copilot settings template |
 | `entrypoint.d/setup.sh` | Creates `~/.copilot` and sets `COPILOT_HOME` |
-| `skills/enclave-help/SKILL.md` | Bundled skill for answering questions from Enclave's documentation |
 | `go/handler.go` | Registers the Copilot tool handler |

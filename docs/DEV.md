@@ -204,6 +204,7 @@ Start a session (`./bin/enclave --tool claude`) and check:
 | `python-dev` | Enabled | `black --version`, `ruff --version`, `pre-commit --version` |
 | `node-dev` | Enabled | `tsc --version`, `pnpm --version`; `type nvm` (its `feature-entrypoint.d` script loads nvm without activating a version) |
 | `devtools` | Enabled | `vim --version`, `rg --version` |
+| `enclave-help` | Enabled | `ls ~/.claude/skills/enclave-help` (the tool's skills directory) |
 | `theia-dev` | Opt-in | `pkg-config --modversion x11 xkbfile libsecret-1` |
 | `gitlab-cli` | Opt-in | `glab --version` |
 | `golang-dev` | Opt-in | `go version`, `dlv version` |

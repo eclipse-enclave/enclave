@@ -257,6 +257,19 @@ func TestAttachForegroundSparesContainerHoldingTheName(t *testing.T) {
 	}
 }
 
+// A session without a terminal is still attached to the process's streams;
+// its output must not be discarded.
+func TestAttachForegroundWithoutTTYAttachesProcessStreams(t *testing.T) {
+	log := stubCLI(t, "docker", "exit 0\n")
+	if _, err := attachForeground(context.Background(), foregroundSpec(t, "enclave-pi-abc123abc123", log), backend.AttachIO{}); err != nil {
+		t.Fatalf("attachForeground() = %v", err)
+	}
+	run := stubCalls(t, log)[0]
+	if !strings.HasPrefix(run, "run --interactive ") || strings.Contains(run, "--tty") {
+		t.Fatalf("run call = %q, want stdin attached and no TTY", run)
+	}
+}
+
 // foregroundSpec returns a run spec whose cleanup appends "cleanup" to the
 // stub's call log, so tests can order it against engine calls.
 func foregroundSpec(t *testing.T, name string, log string) runSpec {

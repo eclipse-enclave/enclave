@@ -68,12 +68,16 @@ Both forms include containers that have already exited.
 
 | Event | Effect |
 |-------|--------|
-| Ctrl-C, SIGTERM, or SIGHUP during startup | Aborts with exit code 130 and removes what was created, including the gateway |
+| Ctrl-C, SIGTERM, SIGHUP, or SIGQUIT during startup | Aborts with exit code 130 and removes what was created, including the gateway |
 | Ctrl-C once attached | Goes to the tool |
-| SIGINT, SIGTERM, or SIGHUP to the enclave process (supervisor, closed terminal) | Forwarded to the tool; the session exits with its status and normal cleanup runs |
-| `Ctrl-\` in a foreground session, or the engine client exiting while the container runs | Container stopped (SIGTERM plus grace period) and removed with its gateway; exit code 130. A foreground session has no detach |
+| SIGINT, SIGTERM, SIGHUP, or SIGQUIT to the enclave process (supervisor, closed terminal) | Forwarded to the tool; the session exits with its status and normal cleanup runs |
+| `Ctrl-\` in a foreground session with a TTY, or the engine client exiting while the container runs | Container stopped (SIGTERM plus grace period) and removed with its gateway; exit code 130. A foreground session has no detach |
+| `Ctrl-\` in a foreground session without a TTY | Arrives as SIGQUIT, which is forwarded to the tool as above |
 
-`Ctrl-\` replaces the engine's `ctrl-p,ctrl-q`, so `Ctrl-P` reaches the tool.
+With a TTY, `Ctrl-\` replaces the engine's `ctrl-p,ctrl-q`, so `Ctrl-P`
+reaches the tool. A session has no TTY unless stdin and stdout are both
+terminals; see
+[Sessions without a terminal](integration.md#sessions-without-a-terminal).
 
 Gateways left by an interrupted start (e.g. `kill -9`) are removed:
 

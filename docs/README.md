@@ -21,7 +21,7 @@ Reference documentation for Eclipse Enclave. For a guided introduction, see the
 | Understand Git identity and config protection in the sandbox | [git.md](git.md) |
 | Use Podman or the experimental QEMU backend | [backends.md](backends.md) |
 | Add my own `enclave <name>` commands | [commands.md](commands.md) |
-| Script Enclave with JSON output | [integration.md](integration.md) |
+| Script Enclave with JSON output, or run sessions without a terminal | [integration.md](integration.md) |
 | Run Enclave from Windows | [windows.md](windows.md) |
 
 ## Extensions

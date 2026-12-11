@@ -30,6 +30,15 @@ func runEntrypointCommand(t *testing.T, extraEnv []string, args ...string) (stri
 func runEntrypointCommandInHome(t *testing.T, home string, extraEnv []string, args ...string) (string, error) {
 	t.Helper()
 
+	output, err := entrypointCommand(t, home, extraEnv, args...).CombinedOutput()
+	return string(output), err
+}
+
+// entrypointCommand prepares the entrypoint invocation without running it, so
+// a test can capture stdout and stderr apart.
+func entrypointCommand(t *testing.T, home string, extraEnv []string, args ...string) *exec.Cmd {
+	t.Helper()
+
 	projectDir := filepath.Join(home, "project")
 	if err := os.MkdirAll(projectDir, 0o755); err != nil {
 		t.Fatalf("mkdir project dir: %v", err)
@@ -46,9 +55,7 @@ func runEntrypointCommandInHome(t *testing.T, home string, extraEnv []string, ar
 		"ENCLAVE_HOST_GITCONFIG_PATH=" + filepath.Join(home, "missing-host-gitconfig"),
 	}
 	cmd.Env = append(cmd.Env, extraEnv...)
-
-	output, err := cmd.CombinedOutput()
-	return string(output), err
+	return cmd
 }
 
 func claudeCreds(expiresAt int) string {

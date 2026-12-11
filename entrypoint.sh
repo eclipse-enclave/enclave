@@ -266,6 +266,10 @@ if [ -n "$PROJECT_DIR" ] && [ ! -d "$PROJECT_DIR/.venv" ] && { [ -f "$PROJECT_DI
         echo "Python project detected, but project mount is read-only. Skipping venv creation."
     elif [ ! -w "$PROJECT_DIR" ]; then
         echo "Python project detected, but project directory is not writable. Skipping venv creation."
+    elif [ ! -t 0 ]; then
+        # Headless runs (CI, scripted `enclave run`) must leave the project as
+        # they found it; interactive sessions always have a terminal on stdin.
+        echo "Python project detected. Skipping Python venv creation: no terminal."
     elif command -v uv >/dev/null 2>&1; then
         echo "Python project detected, creating virtual environment..."
         if (cd "$PROJECT_DIR" && uv venv .venv); then

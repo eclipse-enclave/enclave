@@ -9,8 +9,6 @@ package runtime
 
 import (
 	"bytes"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,17 +18,9 @@ import (
 // entrypoint's own messages must stay out of it.
 func TestEntrypoint_KeepsStdoutForTheCommand(t *testing.T) {
 	home := t.TempDir()
-	projectDir := filepath.Join(home, "project")
-	writeFile(t, filepath.Join(projectDir, ".mcp.json"), "{}")
+	writeFile(t, filepath.Join(home, "project", ".mcp.json"), "{}")
 
-	cmd := exec.Command("bash", filepath.Join("..", "..", "entrypoint.sh"), "sh", "-c", "echo out; echo err >&2")
-	cmd.Env = []string{
-		"PATH=" + os.Getenv("PATH"),
-		"HOME=" + home,
-		"PROJECT_DIR=" + projectDir,
-		"TOOL=pi",
-		"ENCLAVE_HOST_GITCONFIG_PATH=" + filepath.Join(home, "missing-host-gitconfig"),
-	}
+	cmd := entrypointCommand(t, home, nil, "sh", "-c", "echo out; echo err >&2")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

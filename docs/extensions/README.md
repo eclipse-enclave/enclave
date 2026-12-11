@@ -28,6 +28,7 @@ Extensions add agents, development tools, and host commands to Enclave.
 | `golang-dev` | 45 | opt-in | Go toolchain and delve, from Debian |
 | `github-cli` | 50 | on | GitHub CLI (`gh`) |
 | `gitlab-cli` | 50 | opt-in | GitLab CLI (`glab`) |
+| `floo` | 50 | opt-in | Floo MCP server access for building and running production web apps |
 | `node-dev` | 70 | on | Node.js dev tools: nvm, typescript, yarn, pnpm |
 | `python-dev` | 70 | on | Python dev tools: black, ruff, mypy, pytest, pre-commit |
 | `theia-dev` | 75 | opt-in | Headers for building Theia and other Electron apps: libx11, libxkbfile, libsecret |

@@ -1,0 +1,23 @@
+{
+  "type": "mixin",
+  "name": "floo",
+  "display_name": "Floo",
+  "description": "Floo MCP server access for building and running production web apps",
+  "priority": 50,
+  "secrets": {
+    "floo-api-key": {
+      "env_vars": [
+        "FLOO_KEY"
+      ],
+      "release": {
+        "http": {
+          "hosts": [
+            "api.getfloo.com"
+          ],
+          "header": "authorization",
+          "format": "Bearer %s"
+        }
+      }
+    }
+  }
+}

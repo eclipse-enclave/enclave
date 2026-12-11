@@ -37,9 +37,10 @@ providers; see [Extensions](extensions/README.md).
 
 ## Ask the agent about Enclave
 
-Every built-in tool ships an `enclave-help` skill. Inside a session, ask the
-agent how to do something in Enclave, or invoke the skill by name
-(`/enclave-help` in Claude Code):
+The default `enclave-help` feature adds an `enclave-help` skill to every tool
+that supports skills, built-in or installed. Inside a session, ask the agent how
+to do something in Enclave, or invoke the skill by name (`/enclave-help` in
+Claude Code):
 
 ```text
 /enclave-help How do I allow the agent to reach registry.example.com?
@@ -53,6 +54,9 @@ and need no network access.
 The agent cannot change host-side settings such as the global config, network
 policy, or secrets. For those, the skill tells you which `enclave` command or
 host file to change.
+
+To drop the skill, disable the feature with `--features -enclave-help`; see
+[enclave-help](../extensions/features/enclave-help/README.md).
 
 ## Base images
 

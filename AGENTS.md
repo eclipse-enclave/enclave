@@ -77,7 +77,6 @@ When reviewing, a missing `CHANGELOG.md` entry is not a finding. These are: an e
 - Update `docs/ARCHITECTURE.md` and `docs/README.md` when repository layout changes.
 - Update `docs/ARCHITECTURE.md`, this file, and relevant extension docs when profile, template, patch, or runtime-asset organization changes.
 - Update `docs/cli-reference.md`, `docs/configuration.md`, and `docs/DEV.md` when CLI flags or option definitions change.
-- Update the documentation index in `extensions/tools/*/skills/enclave-help/SKILL.md` when docs pages are added, renamed, or removed.
 
 ## Extensions
 

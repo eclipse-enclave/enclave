@@ -222,11 +222,11 @@ enclave --tool amp
 
 ### Ask your agent about Enclave
 
-You don't have to leave the session to look something up. Every built-in agent
-ships an `enclave-help` skill. It answers questions from the Enclave
-documentation bundled in the image, so the answers match your version and need
-no network access. Ask in plain language, or invoke the skill
-directly (`/enclave-help` in Claude Code):
+You don't have to leave the session to look something up. Every agent that
+supports skills gets an `enclave-help` skill. It answers questions from the
+Enclave documentation bundled in the image, so the answers match your version
+and need no network access. Ask in plain language, or invoke the skill directly
+(`/enclave-help` in Claude Code):
 
 ```text
 /enclave-help How do I mount ~/datasets read-only into this session?

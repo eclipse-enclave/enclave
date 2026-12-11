@@ -132,10 +132,10 @@ declare hosts or keys for the following providers, so they need extra setup:
 ## Skills
 
 Enclave composes [managed skills](../../../docs/tool-config.md#managed-skills),
-including the bundled `enclave-help`, into `~/.theia-ide-next/skills`, which
-Theia reads as user skills. Enclave rebuilds that directory on every start and
-mounts it read-only unless host config passthrough is on, so add skills on the
-host as described there. With passthrough, the host's
+including the `enclave-help` feature's skill, into `~/.theia-ide-next/skills`,
+which Theia reads as user skills. Enclave rebuilds that directory on every
+start and mounts it read-only unless host config passthrough is on, so add
+skills on the host as described there. With passthrough, the host's
 `~/.theia-ide-next/skills/` is included too.
 
 Theia also reads skills from `~/.agents/skills`, where its AI registry installs
@@ -187,4 +187,3 @@ The override files are shared with the `theia` tool; both variants read
 | `install.sh` | No-op (Theia installs at attach time) |
 | `gateway-allowlist.conf` | DNS allowlist for network isolation |
 | `entrypoint.d/setup.sh` | Runtime setup (creates config dir) |
-| `skills/enclave-help/SKILL.md` | Bundled skill that answers questions from the Enclave docs |

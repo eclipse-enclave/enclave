@@ -105,9 +105,9 @@ Snapshot lifecycle and limits: [Config store](runtime/stores.md#config-store).
 ## Managed skills
 
 Only tools that declare `sandbox.skillsDir` receive managed skills; others
-ignore all shared sources. Every built-in tool declares it and ships an
-`enclave-help` skill. Tool-specific skills mirror `skillsDir` relative to
-`configDir`:
+ignore all shared sources. Every built-in tool declares it, and the default
+`enclave-help` feature adds its skill this way. Tool-specific skills mirror
+`skillsDir` relative to `configDir`:
 
 | Tool | Container path | Relative skills path |
 |------|----------------|----------------------|
@@ -141,9 +141,9 @@ Each immediate child of a source is one skill. Lowest to highest:
 
 The result is mounted at `sandbox.skillsDir`. A same-named higher skill
 replaces the whole lower directory (no file merge), so a project shared skill
-beats a global tool-specific one. Built-in skills stay per tool so they can
-carry harness-specific metadata; feature skills are trusted extension content
-and skip validation.
+beats a global tool-specific one. Tool-extension and feature skills are
+trusted extension content and skip validation, so they may carry
+harness-specific metadata such as Claude's `allowed-tools`.
 
 ### Host skills
 

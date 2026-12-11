@@ -73,7 +73,8 @@ Set the fields the tool needs; see
 - `entrypoint.run`, `configDir`
 - `yoloFlag` (and `yoloEnabled` if yolo mode should be off by default)
 - `continueArgs` and `resumeArgs`
-- `skillsDir` if the tool supports skills
+- `skillsDir` if the tool supports skills; it also receives feature skills
+  such as `enclave-help`
 - `memoryDir`, `memoryScope`, `noMemoryArgs`, `statePaths` if the tool keeps
   memory or runtime state. Read
   [Agent memory](../runtime/stores.md#agent-memory)

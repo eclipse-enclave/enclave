@@ -105,8 +105,19 @@ Snapshot lifecycle and limits: [Config store](runtime/stores.md#config-store).
 ## Managed skills
 
 Only tools that declare `sandbox.skillsDir` receive managed skills; others
-ignore all shared sources. Tool-specific skills mirror `skillsDir` relative to
-`configDir` (Claude `skills/`, Pi `agent/skills/`):
+ignore all shared sources. Every built-in tool declares it and ships an
+`enclave-help` skill. Tool-specific skills mirror `skillsDir` relative to
+`configDir`:
+
+| Tool | Container path | Relative skills path |
+|------|----------------|----------------------|
+| claude | `~/.claude/skills` | `skills/` |
+| codex | `~/.codex/skills` | `skills/` |
+| copilot | `~/.copilot/skills` | `skills/` |
+| opencode | `~/.config/opencode/skills` | `skills/` |
+| pi | `~/.pi/agent/skills` | `agent/skills/` |
+| theia | `~/.theia-ide/skills` | `skills/` |
+| theia-next | `~/.theia-ide-next/skills` | `skills/` |
 
 ```text
 ~/.config/enclave/tools/claude/skills/review/

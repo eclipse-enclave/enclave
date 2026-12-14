@@ -35,6 +35,25 @@ Profiles live in `extensions/tools/<tool>/spec.yaml` (`kind: sandbox`) and
 declare the command, config and skills directories, QEMU settings, and auth
 providers; see [Extensions](extensions/README.md).
 
+## Ask the agent about Enclave
+
+Every built-in tool ships an `enclave-help` skill. Inside a session, ask the
+agent how to do something in Enclave, or invoke the skill by name
+(`/enclave-help` in Claude Code):
+
+```text
+/enclave-help How do I allow the agent to reach registry.example.com?
+```
+
+The skill answers from the documentation baked into the image at
+`/usr/share/doc/enclave/`: this `docs/` tree plus the README of every tool and
+feature in the image. Answers match the Enclave version that built the image
+and need no network access.
+
+The agent cannot change host-side settings such as the global config, network
+policy, or secrets. For those, the skill tells you which `enclave` command or
+host file to change.
+
 ## Base images
 
 The default base image is `debian:trixie-slim`. Override it with

@@ -267,8 +267,9 @@ User-facing rules: [commands.md](commands.md).
 - `cli.Parse` registers name-only stubs (Cobra group "User Commands") for
   `--help` and completion, and intercepts a matching first positional before
   `normalizeArgs` and Cobra, so trailing arguments reach the script verbatim.
-- `host/` commands run via `os/exec`. `session/` commands run through the run
-  pipeline with `opts.Shell=true` and argv
+- `host/` commands replace the `enclave` process via `syscall.Exec`, so
+  signals and the exit status are the command's own. `session/` commands run
+  through the run pipeline with `opts.Shell=true` and argv
   `bash -c 'exec "$@"' <name> <container-path> <args>`, so the shebang is
   honored via execve.
 - Session commands see only the `session/` tree, mounted read-only at

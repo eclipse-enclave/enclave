@@ -20,6 +20,7 @@ import (
 	"enclave/internal/envflag"
 	"enclave/internal/logx"
 	"enclave/internal/model"
+	"enclave/internal/runtime"
 	"enclave/internal/theia"
 	"enclave/internal/usercmd"
 )
@@ -117,6 +118,10 @@ func Run(args []string) int {
 			logx.Errorf("unknown user command target %q", parsed.UserCommand.Target)
 			return 1
 		}
+	}
+	if attachesStdio(parsed) && !runtime.AttachTTY() {
+		// Without a TTY, stdout carries only the session command's output.
+		defer logx.ReserveStdout()()
 	}
 
 	// Folded like --allow-root, so `enclave config` reports the env opt-in too.

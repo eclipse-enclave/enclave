@@ -263,9 +263,12 @@ type SecurityPosture struct {
 }
 
 type AttachIO struct {
-	In         io.Reader
-	Out        io.Writer
-	Err        io.Writer
+	// In, Out and Err default to the process's own streams when all are nil.
+	In  io.Reader
+	Out io.Writer
+	Err io.Writer
+	// TTY allocates a terminal for the session. Without one the streams pass
+	// through unchanged.
 	TTY        bool
 	DetachKeys string
 	// OnStarted, if set, must be invoked exactly once as soon as the backend
@@ -507,9 +510,9 @@ type SeedItem struct {
 	Mode     fs.FileMode
 }
 
-// ErrInterrupted reports a session start aborted by SIGINT, SIGTERM or SIGHUP
-// before the session container was running. The backend has already torn down
-// what it started.
+// ErrInterrupted reports a session start aborted by SIGINT, SIGTERM, SIGHUP or
+// SIGQUIT before the session container was running. The backend has already
+// torn down what it started.
 var ErrInterrupted = errors.New("interrupted before the session started")
 
 // ExitCodeInterrupted is the shell convention for a process ended by SIGINT. It

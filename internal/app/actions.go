@@ -15,6 +15,12 @@ func isRunAction(action string) bool {
 	return action == "run" || action == "shell" || action == actionContinue || action == "resume"
 }
 
+// attachesStdio reports whether the command attaches a session or an exec to
+// this process's streams.
+func attachesStdio(parsed cli.Result) bool {
+	return !parsed.Options.Background && (isRunAction(parsed.Action) || parsed.Action == "exec")
+}
+
 // backendFreeActions never touch a container engine, so the "auto" backend is
 // left unresolved for them: detection would be wasted work, and a command that
 // lists extensions, prints configuration, or renders policy must not ask which

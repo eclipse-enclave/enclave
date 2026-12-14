@@ -13,9 +13,11 @@ contracts over human-readable output, container labels, or Docker inspection.
 | `enclave version --json` | Object with version, commit, and date | [Inspect commands](cli-reference.md#inspect) |
 | `enclave tools\|features\|commands list --json`, and `add`/`update`/`remove --json` | `schemaVersion: "1"` | [Extension JSON output](extensions/json-output.md) |
 
-Background-run output, lifecycle commands, and container naming
+Background-run output, lifecycle commands, container naming
 (`enclave-<tool>-<project-hash>`, plus `-<session>` for other sessions; see
-[Session names](persistence.md#session-names)) are integration contracts too.
+[Session names](persistence.md#session-names)), and
+[sessions without a terminal](#sessions-without-a-terminal) are integration
+contracts too.
 
 ## `ps --json`
 
@@ -172,6 +174,32 @@ Fields are only added, never renamed or removed. Unlike `network print
 --json`, a failure prints no envelope: it exits 1 with nothing on stdout and
 an `error: ` line on stderr, as without `--json`. Without `--json`, stdout is
 the bare path.
+
+## Sessions without a terminal
+
+`run`, `continue`, `resume`, `shell`, and `exec` allocate a TTY only when
+stdin and stdout are both terminals. In a script, a pipeline, CI, or cron they
+run without one:
+
+```bash
+enclave shell -- -c 'make test' >test.log
+git diff | enclave exec -- wc -l
+```
+
+The same goes for tool arguments after `--`, which is how a script uses an
+agent's non-interactive mode.
+
+- stdin reaches the command unchanged, including its end.
+- stdout carries the command's output and nothing else. Its stderr stays
+  separate; Enclave's own messages, the image build log, and the messages of
+  the container entrypoint go to stderr as well.
+- The exit code is the command's.
+- A foreground session handles signals as in
+  [Interrupts and signals](persistence.md#interrupts-and-signals).
+
+`--background` is unchanged: such a session always has a TTY, and the last
+line of stdout is the container name. The experimental qemu backend attaches
+the guest's serial console in every case, so its streams are not separated.
 
 ## Known consumers
 

@@ -131,11 +131,11 @@ declare hosts or keys for the following providers, so they need extra setup:
 ## Skills
 
 Enclave composes [managed skills](../../../docs/tool-config.md#managed-skills),
-including the bundled `enclave-help`, into `~/.theia-ide/skills`, which Theia
-reads as user skills. Enclave rebuilds that directory on every start and mounts
-it read-only unless host config passthrough is on, so add skills on the host as
-described there. With passthrough, the host's `~/.theia-ide/skills/` is included
-too.
+including the `enclave-help` feature's skill, into `~/.theia-ide/skills`,
+which Theia reads as user skills. Enclave rebuilds that directory on every
+start and mounts it read-only unless host config passthrough is on, so add
+skills on the host as described there. With passthrough, the host's
+`~/.theia-ide/skills/` is included too.
 
 Theia also reads skills from `~/.agents/skills`, where its AI registry installs
 them. Enclave does not persist `~/.agents`, so anything there is lost with the
@@ -183,4 +183,3 @@ a default can be changed but not removed. On macOS the config root differs; see
 | `install.sh` | No-op (Theia installs at attach time) |
 | `gateway-allowlist.conf` | DNS allowlist for network isolation |
 | `entrypoint.d/setup.sh` | Runtime setup (creates config dir) |
-| `skills/enclave-help/SKILL.md` | Bundled skill that answers questions from the Enclave docs |

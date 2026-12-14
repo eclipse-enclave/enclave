@@ -148,9 +148,10 @@ Set `skillsDir` below `configDir` (both home-relative or absolute). Each
 immediate child of a skill source is one named skill, and the effective skills
 are mounted at `skillsDir`. Sources, lowest precedence first: the tool
 extension's `skills/` (built-in, then user-global), enabled features'
-`skills/`, host passthrough, then the user's skill directories. Built-in skills
-stay per tool so they can carry harness-specific metadata. Paths, full order,
-and validation: [Managed skills](../tool-config.md#managed-skills).
+`skills/`, host passthrough, then the user's skill directories. Put a skill
+that every tool should get in a feature rather than in each tool extension.
+Paths, full order, and validation:
+[Managed skills](../tool-config.md#managed-skills).
 
 ### Session continuation
 

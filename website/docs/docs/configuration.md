@@ -149,9 +149,10 @@ The full key list, including build and persistence options, is in
 ## Features
 
 Features are optional tool stacks compiled into the image. `devtools`,
-`github-cli`, `node-dev`, and `python-dev` are on by default; `gitlab-cli`,
-`golang-dev`, and `theia-dev` are opt-in. More features, such as `debug-tools`,
-are in [enclave-extensions](https://github.com/eclipse-enclave/enclave-extensions).
+`enclave-help`, `github-cli`, `node-dev`, and `python-dev` are on by default;
+`gitlab-cli`, `golang-dev`, and `theia-dev` are opt-in. More features, such as
+`debug-tools`, are in
+[enclave-extensions](https://github.com/eclipse-enclave/enclave-extensions).
 
 Use `+` and `-` to adjust the inherited set instead of replacing it:
 

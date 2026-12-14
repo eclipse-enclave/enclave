@@ -1,0 +1,8 @@
+{
+  "type": "mixin",
+  "name": "enclave-help",
+  "display_name": "Enclave Help",
+  "description": "Agent skill that answers questions from the bundled Enclave docs",
+  "default_enabled": true,
+  "priority": 90
+}

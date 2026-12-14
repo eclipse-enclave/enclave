@@ -34,7 +34,7 @@ func TestEntrypointSkipsPythonVenvWithoutTerminal(t *testing.T) {
 	t.Parallel()
 	output, projectDir := runEntrypointPythonProject(t, model.ProjectMountWritable, "mkdir -p .venv", false)
 
-	if !strings.Contains(output, "Skipping Python venv creation: no terminal") {
+	if !strings.Contains(output, "stdin is not a terminal. Skipping venv creation") {
 		t.Fatalf("expected no-terminal skip message, got:\n%s", output)
 	}
 	if strings.Contains(output, "uv should not run") {

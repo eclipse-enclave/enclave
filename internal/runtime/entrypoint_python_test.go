@@ -68,7 +68,7 @@ func TestEntrypointContinuesWhenPythonVenvCreationFails(t *testing.T) {
 
 // runEntrypointPythonProject runs entrypoint.sh for a Python project and
 // returns its output and the project directory. With tty, stdin is a
-// terminal (util-linux script); otherwise stdin is /dev/null.
+// terminal (see terminalCommand); otherwise stdin is /dev/null.
 func runEntrypointPythonProject(t *testing.T, projectMount string, uvBody string, tty bool) (string, string) {
 	t.Helper()
 
@@ -97,10 +97,7 @@ func runEntrypointPythonProject(t *testing.T, projectMount string, uvBody string
 	}
 	cmd := exec.Command("bash", entrypoint, "true")
 	if tty {
-		if _, err := exec.LookPath("script"); err != nil || goruntime.GOOS != "linux" {
-			t.Skip("util-linux script is needed to give the entrypoint a terminal")
-		}
-		cmd = exec.Command("script", "-qec", "bash '"+entrypoint+"' true", "/dev/null")
+		cmd = terminalCommand(t, entrypoint)
 	}
 	cmd.Env = []string{
 		"PATH=" + fakeBin + string(os.PathListSeparator) + os.Getenv("PATH"),
@@ -116,4 +113,23 @@ func runEntrypointPythonProject(t *testing.T, projectMount string, uvBody string
 		t.Fatalf("entrypoint failed: %v\noutput:\n%s", err, string(out))
 	}
 	return string(out), projectDir
+}
+
+// terminalCommand runs entrypoint.sh on a pseudo-terminal via script(1):
+// util-linux on Linux, BSD on macOS. Other variants, such as BusyBox, lack
+// the flags used here, so the test is skipped there.
+func terminalCommand(t *testing.T, entrypoint string) *exec.Cmd {
+	t.Helper()
+	if _, err := exec.LookPath("script"); err == nil {
+		switch goruntime.GOOS {
+		case "darwin":
+			return exec.Command("script", "-q", "/dev/null", "bash", entrypoint, "true")
+		case "linux":
+			if out, err := exec.Command("script", "-V").CombinedOutput(); err == nil && strings.Contains(string(out), "util-linux") {
+				return exec.Command("script", "-qec", "bash '"+entrypoint+"' true", "/dev/null")
+			}
+		}
+	}
+	t.Skip("util-linux or BSD script is needed to give the entrypoint a terminal")
+	return nil
 }

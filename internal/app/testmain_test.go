@@ -15,6 +15,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if encoded := os.Getenv(hostCommandHelperEnv); encoded != "" {
+		os.Exit(runHostCommandHelper(encoded))
+	}
 	// Prevent host XDG environment variables from overriding the home-based
 	// path resolution used by tests. Without this, tests that pass t.TempDir()
 	// as home share the real host XDG directories, causing cross-test pollution.

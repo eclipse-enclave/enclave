@@ -8,8 +8,11 @@
 package app
 
 import (
+	"encoding/json"
+	"errors"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -100,12 +103,56 @@ func TestCaptureOutputLargeOutput(t *testing.T) {
 	}
 }
 
+// hostCommandHelperEnv makes the test binary run one host command and nothing
+// else. On Unix runUserHostCommand replaces its process, so a test cannot call
+// it in the test process.
+const hostCommandHelperEnv = "ENCLAVE_TEST_HOST_COMMAND"
+
+type hostCommandHelperRequest struct {
+	Command    usercmd.Command
+	Args       []string
+	ProjectDir string
+	Home       string
+	AllowRoot  bool
+}
+
+// runHostCommandHelper is the helper side, called from TestMain.
+func runHostCommandHelper(encoded string) int {
+	var req hostCommandHelperRequest
+	if err := json.Unmarshal([]byte(encoded), &req); err != nil {
+		panic(err)
+	}
+	if err := os.Unsetenv(hostCommandHelperEnv); err != nil {
+		panic(err)
+	}
+	return runUserHostCommand(req.Command, req.Args, req.ProjectDir, req.Home, req.AllowRoot)
+}
+
+// hostCommandHelper returns the test binary set up to run the host command.
+func hostCommandHelper(t *testing.T, cmd usercmd.Command, args []string, projectDir, home string, allowRoot bool) *exec.Cmd {
+	t.Helper()
+	encoded, err := json.Marshal(hostCommandHelperRequest{Command: cmd, Args: args, ProjectDir: projectDir, Home: home, AllowRoot: allowRoot})
+	if err != nil {
+		t.Fatalf("encode helper request: %v", err)
+	}
+	helper := exec.Command(os.Args[0]) // #nosec G204 -- re-runs the test binary
+	helper.Env = append(os.Environ(), hostCommandHelperEnv+"="+string(encoded))
+	return helper
+}
+
 func runHostCommandCaptured(t *testing.T, cmd usercmd.Command, args []string, projectDir, home string, allowRoot bool) (stdout, stderr string, code int) {
 	t.Helper()
-	stdout, stderr = captureOutput(t, func() {
-		code = runUserHostCommand(cmd, args, projectDir, home, allowRoot)
-	})
-	return stdout, stderr, code
+	helper := hostCommandHelper(t, cmd, args, projectDir, home, allowRoot)
+	var out, errOut strings.Builder
+	helper.Stdout, helper.Stderr = &out, &errOut
+	if err := helper.Run(); err != nil {
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) {
+			t.Fatalf("run host command helper: %v", err)
+		}
+		code = exitErr.ExitCode()
+	}
+	return out.String(), errOut.String(), code
 }
 
 func TestRunUserHostCommand(t *testing.T) {
@@ -213,5 +260,27 @@ func TestPrepareUserSessionCommand(t *testing.T) {
 	// The host command tree must never be referenced by the session mount.
 	if strings.Contains(mount.HostDir, filepath.Join("commands", "host")) {
 		t.Fatalf("session mount must not reference the host command tree: %q", mount.HostDir)
+	}
+}
+
+func TestHostCommandEnvReplacesInheritedContext(t *testing.T) {
+	base := []string{"PATH=/bin", model.EnvBin + "=/stale/enclave", model.EnvProjectRoot + "=/stale/project", model.EnvAllowRoot + "=0"}
+
+	env := hostCommandEnv(base, "/usr/bin/enclave", "/tmp/project", "/home/user", true)
+
+	seen := map[string][]string{}
+	for _, entry := range env {
+		name, value, _ := strings.Cut(entry, "=")
+		seen[name] = append(seen[name], value)
+	}
+	for name, want := range map[string]string{
+		"PATH":               "/bin",
+		model.EnvBin:         "/usr/bin/enclave",
+		model.EnvProjectRoot: "/tmp/project",
+		model.EnvAllowRoot:   "1",
+	} {
+		if got := seen[name]; len(got) != 1 || got[0] != want {
+			t.Fatalf("%s: got %q, want one entry %q", name, got, want)
+		}
 	}
 }

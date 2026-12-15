@@ -79,6 +79,9 @@ reaches the tool. A session has no TTY unless stdin and stdout are both
 terminals; see
 [Sessions without a terminal](integration.md#sessions-without-a-terminal).
 
+A session behind a [host command](commands.md#host-commands) gets the signals
+sent to `enclave <name>` when the command starts it with `exec`.
+
 Gateways left by an interrupted start (e.g. `kill -9`) are removed:
 
 - immediately by the next start of the same session name, if they belong to it

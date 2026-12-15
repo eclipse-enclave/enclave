@@ -34,6 +34,7 @@ var BuiltinNames = []string{
 	"exec",
 	"extension",
 	"features",
+	"filters",
 	"help",
 	"img",
 	"info",

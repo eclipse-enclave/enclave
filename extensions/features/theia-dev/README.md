@@ -54,5 +54,8 @@ Nx 22.7 to 23.x (Theia 1.77 and older) keep the cache and task DB in the main
 clone when run in a linked worktree. Enclave does not mount the main clone, so
 Nx fails with `Permission denied`. `NX_CACHE_DIRECTORY` and
 `NX_WORKSPACE_DATA_DIRECTORY` point to `/tmp` instead. Nx 24 does not need
-them. Theia configures no cacheable Nx tasks, so nothing is lost between
-sessions.
+them.
+
+The variables apply to every Nx workspace in the session and take precedence
+over `cacheDirectory` in `nx.json`. The Nx cache therefore does not survive the
+container. Theia configures no cacheable Nx tasks, so it loses nothing.

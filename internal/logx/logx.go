@@ -52,8 +52,9 @@ func ReserveStdout() (restore func()) {
 	return func() { stdoutReserved = previous }
 }
 
-// stdout is where Infof, Successf, and Debugf write.
-func stdout() io.Writer {
+// Stdout is where Infof, Successf, and Debugf write, and where output that
+// accompanies them belongs, such as a build log.
+func Stdout() io.Writer {
 	if stdoutReserved {
 		return os.Stderr
 	}
@@ -69,7 +70,7 @@ func logf(w io.Writer, label string, color Color, format string, args ...any) {
 }
 
 func Infof(format string, args ...any) {
-	logf(stdout(), "info", ColorCyan, format, args...)
+	logf(Stdout(), "info", ColorCyan, format, args...)
 }
 
 // Noticef is Infof on stderr, for messages incidental to a command whose
@@ -83,7 +84,7 @@ func Warnf(format string, args ...any) {
 }
 
 func Successf(format string, args ...any) {
-	logf(stdout(), "ok", ColorGreen, format, args...)
+	logf(Stdout(), "ok", ColorGreen, format, args...)
 }
 
 // SuccessNoticef is Successf on stderr, the success counterpart of Noticef.
@@ -99,7 +100,7 @@ func Debugf(format string, args ...any) {
 	if level < Debug {
 		return
 	}
-	logf(stdout(), "debug", ColorDim, format, args...)
+	logf(Stdout(), "debug", ColorDim, format, args...)
 }
 
 // DebugNoticef is Debugf on stderr, the debug-level counterpart of Noticef.

@@ -649,11 +649,11 @@ func buildImage(ctx context.Context, paths model.Paths, host model.Host, combine
 		BuildxCacheTo:     buildxCacheTo,
 		Progress:          opts.Progress,
 	}
-	if err := dockerBuildImage(ctx, req, os.Stdout); err != nil {
+	if err := dockerBuildImage(ctx, req, logx.Stdout()); err != nil {
 		// Some Docker BuildKit setups fail DNS resolution in the default build
 		// network during apt installs. Retry once with host build network.
 		req.NetworkMode = "host"
-		if retryErr := dockerBuildImage(ctx, req, os.Stdout); retryErr != nil {
+		if retryErr := dockerBuildImage(ctx, req, logx.Stdout()); retryErr != nil {
 			return fmt.Errorf("failed to build image: %w (retry with host build network failed: %v)", err, retryErr)
 		}
 		logx.Warnf("Image build failed on default build network; retry with host build network succeeded")

@@ -295,7 +295,7 @@ func BuildImage(spec Spec) error {
 		Tags:       []string{spec.BaseImage},
 		BuildArgs:  spec.BuildArgs,
 	}
-	if err := docker.Build(context.Background(), req, os.Stdout); err != nil {
+	if err := docker.Build(context.Background(), req, logx.Stdout()); err != nil {
 		return fmt.Errorf("failed to build devcontainer base image: %w", err)
 	}
 	return nil

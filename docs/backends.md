@@ -117,7 +117,7 @@ Host AppArmor profiles can affect binaries inside rootless containers; see
 | Listing | QEMU sessions are not listed by `enclave ps` |
 | Host ports | A host port of `0` (`-p 0:3000`) is rejected |
 | Stores | The same per-tool and per-project host stores as Docker sessions, so auth, tool config, and persisted env carry over when switching between `docker` and `qemu` |
-| Signals | SIGINT, SIGTERM, or SIGHUP to the enclave process (including a closed terminal) kills the VM without a guest shutdown. Enclave survives the signal and still writes back file mounts and syncs credentials to the store |
+| Signals | SIGINT, SIGTERM, SIGHUP, or SIGQUIT to the enclave process (including a closed terminal) kills the VM without a guest shutdown. Enclave survives the signal and still writes back file mounts and syncs credentials to the store |
 
 `config --json` reports the forced values.
 

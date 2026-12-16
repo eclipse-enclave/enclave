@@ -290,10 +290,10 @@ User-facing rules: [commands.md](commands.md).
 ### Sessions
 
 `--background` runs detached, reattachable containers; there is no daemon mode.
-Once a foreground session is attached, SIGINT, SIGTERM, and SIGHUP are forwarded
-to the engine child. If the engine client returns while the container still
-runs, the run stops and removes the container by the ID captured at start,
-before the gateway, and exits 130
+Once a foreground session is attached, SIGINT, SIGTERM, SIGHUP, and SIGQUIT are
+forwarded to the engine child. If the engine client returns while the container
+still runs, the run stops and removes the container by the ID captured at
+start, before the gateway, and exits 130
 ([Interrupts and signals](persistence.md#interrupts-and-signals)).
 
 ### Network isolation

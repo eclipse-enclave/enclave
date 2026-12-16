@@ -115,12 +115,40 @@ type execRecordingBackend struct {
 	*fakeBackend
 	execRef  backend.SessionRef
 	execArgv []string
+	execTTY  bool
 }
 
 func (b *execRecordingBackend) Exec(_ context.Context, ref backend.SessionRef, req backend.ExecRequest, _ backend.AttachIO) error {
 	b.execRef = ref
 	b.execArgv = req.Argv
+	b.execTTY = req.TTY
 	return nil
+}
+
+// Without a terminal the engine refuses a TTY, so a script's exec gets none.
+func TestExecAllocatesTTYOnlyWithTerminal(t *testing.T) {
+	target := "enclave-claude-abc123"
+	for _, terminal := range []bool{false, true} {
+		original := stdioIsTerminal
+		stdioIsTerminal = func() bool { return terminal }
+		be := &execRecordingBackend{fakeBackend: &fakeBackend{sessions: []backend.Session{
+			{Ref: backend.SessionRef{Name: target}, Tool: "claude"},
+		}}}
+		r := &Runtime{
+			project: model.Project{Name: "demo", Hash: "abc123"},
+			profile: model.Profile{Name: "claude"},
+			run:     model.RunOptions{CmdArgs: []string{"true"}},
+			backend: be,
+		}
+		err := r.Exec(ExecTarget{Name: target})
+		stdioIsTerminal = original
+		if err != nil {
+			t.Fatalf("Exec() returned error: %v", err)
+		}
+		if be.execTTY != terminal {
+			t.Errorf("terminal %v: exec TTY = %v", terminal, be.execTTY)
+		}
+	}
 }
 
 func TestExecUsesResolvedTargetVerbatim(t *testing.T) {

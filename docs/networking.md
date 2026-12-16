@@ -143,6 +143,14 @@ session's DNS depend on the daemon's configuration. Other loopback addresses
 are rejected: inside the gateway, `127.0.0.1` is the gateway's own dnsmasq,
 and host stubs such as systemd-resolved's `127.0.0.53` do not exist.
 
+On rootless Podman with pasta networking, `169.254.1.1` is the counterpart:
+pasta forwards DNS sent there to the host's resolver, so split DNS from
+systemd-resolved, such as internal names over a VPN, works in sessions.
+
+```bash
+enclave network set-resolver 169.254.1.1 --global  # Podman (pasta)
+```
+
 The commands write `advanced.resolvers` in `~/.config/enclave/network.jsonc`.
 A project policy can set the same key by hand; only the first IPv4 entry is
 used, and a global entry takes precedence over a project one:

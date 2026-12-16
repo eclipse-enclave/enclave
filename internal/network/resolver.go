@@ -17,6 +17,10 @@ import (
 // loopback resolver that answers inside the gateway container.
 const DockerEmbeddedDNS = "127.0.0.11"
 
+// PastaHostDNS is the link-local address on which rootless Podman's pasta
+// network forwards DNS to the host's resolver.
+const PastaHostDNS = "169.254.1.1"
+
 // NormalizeResolver returns value as a canonical IPv4 address the gateway can
 // forward DNS lookups to. The gateway only uses IPv4 resolvers, and the
 // unspecified, broadcast, and multicast addresses cannot answer a query.

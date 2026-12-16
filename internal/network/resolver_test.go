@@ -13,6 +13,7 @@ func TestNormalizeResolverAcceptsIPv4(t *testing.T) {
 	for input, want := range map[string]string{
 		"1.1.1.1":        "1.1.1.1",
 		" 127.0.0.11 ":   "127.0.0.11",
+		"169.254.1.1":    "169.254.1.1",
 		"::ffff:9.9.9.9": "9.9.9.9",
 	} {
 		got, err := NormalizeResolver(input)

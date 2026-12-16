@@ -159,7 +159,8 @@ func registerCompletions(rootCmd *cobra.Command) error {
 				return nil, cobra.ShellCompDirectiveNoFileComp
 			}
 			return []string{
-				"127.0.0.11\tDocker's embedded DNS",
+				network.DockerEmbeddedDNS + "\tDocker's embedded DNS",
+				network.PastaHostDNS + "\tHost DNS via rootless Podman (pasta)",
 				network.DefaultResolver + "\tDefault resolver",
 			}, cobra.ShellCompDirectiveNoFileComp
 		}

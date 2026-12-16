@@ -274,14 +274,23 @@ func RenderDnsmasqConfigPreviewForTool(ep EffectivePolicy, tool string, resolver
 // This is an intentional simplification: per-domain resolver mappings from
 // nested allowlist fragments are not preserved in the bundle renderer.
 func FirstIPv4Resolver(candidates []string) string {
+	if resolver, ok := LookupIPv4Resolver(candidates); ok {
+		return resolver
+	}
+	return DefaultResolver
+}
+
+// LookupIPv4Resolver returns the first IPv4 address in candidates, and false
+// when there is none and the gateway falls back to DefaultResolver.
+func LookupIPv4Resolver(candidates []string) (string, bool) {
 	for _, candidate := range candidates {
 		ip := net.ParseIP(strings.TrimSpace(candidate))
 		if ip == nil {
 			continue
 		}
 		if v4 := ip.To4(); v4 != nil {
-			return v4.String()
+			return v4.String(), true
 		}
 	}
-	return DefaultResolver
+	return "", false
 }

@@ -525,6 +525,67 @@ func runNetworkSetMode(input *CommandInput) int {
 	})
 }
 
+func runNetworkSetResolver(input *CommandInput) int {
+	if len(input.Options.CmdArgs) < 1 {
+		logx.Errorf("resolver argument required")
+		return 1
+	}
+	resolver, err := network.NormalizeResolver(input.Options.CmdArgs[0])
+	if err != nil {
+		logx.Errorf("%v", err)
+		return 1
+	}
+	return mutateGlobalPolicy(input, func(p *network.Policy) (bool, string, error) {
+		if len(p.Advanced.Resolvers) == 1 && strings.TrimSpace(p.Advanced.Resolvers[0]) == resolver {
+			return false, fmt.Sprintf("Persistence: unchanged (resolver already %s in %%s)", resolver), nil
+		}
+		p.Advanced.Resolvers = []string{resolver}
+		return true, "Persistence: saved to %s", nil
+	})
+}
+
+func runNetworkResetResolver(input *CommandInput) int {
+	fallback, err := resolverWithoutGlobalPolicy(input)
+	if err != nil {
+		logx.Errorf("%v", err)
+		return 1
+	}
+	return mutateGlobalPolicy(input, func(p *network.Policy) (bool, string, error) {
+		if len(p.Advanced.Resolvers) == 0 {
+			return false, fmt.Sprintf("Persistence: unchanged (no resolver set in %%s; %s)", fallback), nil
+		}
+		p.Advanced.Resolvers = nil
+		return true, fmt.Sprintf("Persistence: saved to %%s (%s)", fallback), nil
+	})
+}
+
+// resolverWithoutGlobalPolicy describes the resolver that applies once the
+// global policy sets none. For the current project that is its policy's
+// resolver or the default; with --all-running each project falls back to its
+// own, so only that rule is reported.
+func resolverWithoutGlobalPolicy(input *CommandInput) (string, error) {
+	if input.Options.AllRunning {
+		return fmt.Sprintf("each project's policy resolver applies, otherwise default %s", network.DefaultResolver), nil
+	}
+	home, err := config.ResolveHostHome()
+	if err != nil {
+		return "", fmt.Errorf("resolve home: %w", err)
+	}
+	project, err := input.Ctx.Project()
+	if err != nil {
+		return "", fmt.Errorf("resolve project: %w", err)
+	}
+	path := network.ProjectPolicyPath(home, project.Hash)
+	projectPolicy, err := network.LoadPolicy(path)
+	if err != nil {
+		return "", fmt.Errorf("load project policy %s: %w", path, err)
+	}
+	if resolver, ok := network.LookupIPv4Resolver(projectPolicy.Advanced.Resolvers); ok {
+		return fmt.Sprintf("project policy %s still sets %s", path, resolver), nil
+	}
+	return fmt.Sprintf("default %s applies", network.DefaultResolver), nil
+}
+
 func mutateGlobalPolicy(input *CommandInput, mutate func(*network.Policy) (changed bool, msg string, err error)) int {
 	home, err := config.ResolveHostHome()
 	if err != nil {

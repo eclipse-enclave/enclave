@@ -146,6 +146,7 @@ and host stubs such as systemd-resolved's `127.0.0.53` do not exist.
 On rootless Podman with pasta networking, `169.254.1.1` is the counterpart:
 pasta forwards DNS sent there to the host's resolver, so split DNS from
 systemd-resolved, such as internal names over a VPN, works in sessions.
+Rootful Podman does not use pasta, and nothing answers at `169.254.1.1`.
 
 ```bash
 enclave network set-resolver 169.254.1.1 --global  # Podman (pasta)

@@ -162,6 +162,16 @@ These env credentials use gateway placeholders under restricted networking:
   targets are never removed. A shared store that already holds a placeholder
   needs a new login or `--reset-auth`.
 
+### Claude API keys
+
+Enclave keeps Anthropic API keys out of Claude's config files. At session
+start it removes `anthropicApiKey` and `primaryApiKey` from `config.json` and
+`.claude.json` in the Claude config store and the shared auth store, with a
+warning. That includes a Console key entered in Claude itself: set it as
+`ANTHROPIC_API_KEY` in the host environment or a [secrets file](#secrets-files)
+instead. Once per store, Enclave also removes Claude's `backups/` directory.
+Copy any backups you want to keep before upgrading.
+
 ## Secrets files
 
 Layered `.env` files supply values for declared env secrets and `--pass-env`.

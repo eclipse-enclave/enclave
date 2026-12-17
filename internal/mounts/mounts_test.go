@@ -406,6 +406,56 @@ func TestAddWorktree_AllowsLegitimateGitdirInsideProject(t *testing.T) {
 	}
 }
 
+func TestAddWorktree_SkipsPathsThatCannotBeMounted(t *testing.T) {
+	for _, tc := range []struct {
+		name, gitdir, commondir string
+		linked                  bool
+	}{
+		{name: "gitdir with a comma", gitdir: "wt,source=other"},
+		{name: "gitdir with a quote", gitdir: "wt\"quoted"},
+		{name: "gitdir with a colon", gitdir: "wt:other"},
+		{name: "link to a gitdir with a comma", gitdir: "wt,source=other", linked: true},
+		{name: "commondir with a comma", gitdir: "wt", commondir: "common,source=other"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			projectDir, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, dir := range []string{tc.gitdir, tc.commondir} {
+				if err := os.MkdirAll(filepath.Join(projectDir, dir), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.commondir != "" {
+				if err := os.WriteFile(filepath.Join(projectDir, tc.gitdir, "commondir"), []byte("../"+tc.commondir+"\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			pointer := tc.gitdir
+			if tc.linked {
+				pointer = "wt-link"
+				if err := os.Symlink(tc.gitdir, filepath.Join(projectDir, pointer)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.WriteFile(filepath.Join(projectDir, ".git"), []byte("gitdir: ./"+pointer+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			project := model.Project{Dir: projectDir, RealDir: projectDir, Name: "project"}
+			var mountArgs []backend.Mount
+			AddWorktree(&mountArgs, project, &[]string{}, false, SensitivePaths{})
+			want := 0
+			if tc.commondir != "" {
+				want = 1 // the gitdir
+			}
+			if len(mountArgs) != want || (want == 1 && strings.ContainsAny(mountArgs[0].Source, mountPathDelimiters)) {
+				t.Fatalf("mounts = %v, want %d without a delimiter", mountArgs, want)
+			}
+		})
+	}
+}
+
 func TestAddWorktree_ReadOnlyMountsMetadata(t *testing.T) {
 	root := t.TempDir()
 	resolvedRoot, err := filepath.EvalSymlinks(root)

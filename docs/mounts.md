@@ -21,9 +21,15 @@ enclave --add-sensitive-dir ~/.m2       # Mount a sensitive directory for this r
 | `worktree_metadata` | `--worktree-metadata <follow\|readonly\|none>` | Linked-worktree Git metadata mounts |
 | `sensitive_dir_exceptions` | `--add-sensitive-dir`, `--add-readonly-sensitive-dir` (CLI-only, also mount the path) | Paths whose subtrees may be mounted although they are sensitive |
 
-`--add-dir` and `--add-readonly-dir` take one path per flag (commas belong to
-the path) and add to the configured list; see
-[List options](configuration.md#list-options).
+`--add-dir` and `--add-readonly-dir` take one path per flag and add to the
+configured list; see [List options](configuration.md#list-options).
+
+Enclave passes most mounts to the engine as `--mount`. There, a path on the
+host or in the container cannot contain a comma, a double quote, or a line
+break. Cache directories Enclave creates, and every bind mount on a host with
+SELinux enforcing, are passed as `--volume` instead: there, a path cannot
+contain a colon, and a comma is fine. The session stops with an error naming
+the path; this includes the project directory.
 
 ## Project mount
 
@@ -42,6 +48,14 @@ mode, `readonly` forces them read-only, `none` skips them. With read-only
 metadata the agent can edit files and run `git log`/`diff`/`status`, but every
 Git write, including `git add`, fails; commit on the host. For a `.git`
 directory inside the project, only the project mode applies.
+
+A gitdir or commondir path with a comma, a double quote, a colon, or a line
+break cannot be mounted (see the path rules above) and is skipped with a
+warning. Git metadata a session protects read-only (see
+[Git config protection](git.md#config-protection)), such as a config,
+`commondir` or `gitdir` file or a `.git/worktrees/<name>` entry, is never
+skipped: when its path has a character the engine arguments cannot carry, the
+session does not start, and the error names the path.
 
 ## Sensitive mounts
 

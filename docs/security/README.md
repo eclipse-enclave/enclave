@@ -86,6 +86,18 @@ and environment files first:
   reserved `PROJECT_DIR`, `HOST_PROJECT_DIR`, `TOOL`, and `ENCLAVE_*` keys,
   which are ignored with a warning naming the key and its source. Devcontainer
   `containerEnv` and `runArgs` environment values follow the same rule.
+- The project `.env` has to resolve to a regular file inside the project
+  directory. A symlink with a relative target inside the project is followed.
+  A `.env` that resolves outside the project, through an absolute symlink, or
+  to a directory or a special file is ignored with a warning.
+- The project `.env` is repository content, so Enclave does not take the
+  proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `FTP_PROXY`, `ALL_PROXY`,
+  `NO_PROXY`) or the TLS trust variables (`SSL_CERT_FILE`, `SSL_CERT_DIR`,
+  `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`,
+  `GIT_SSL_CAINFO`) from it, in upper or lower case, with or without the
+  gateway. Set them in the host environment and pass them with `--pass-env`.
+  Tool settings, including a tool's own project configuration, can still
+  choose their own proxy and certificates.
 - Devcontainer mode reads the project's `devcontainer.json`; filtered mounts,
   [run arguments](../tools.md#devcontainer-support), and lifecycle commands
   still shape the container.

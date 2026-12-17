@@ -23,8 +23,6 @@ import (
 
 const maxWorktreeMetadataBytes = 4 * 1024
 
-var errSymlinkFile = errors.New("symlink file")
-
 // ResolveExtraDir resolves an additional directory, as given on the command
 // line or in config, to the symlink-resolved path it would be mounted from. It
 // refuses directories that must never be mounted.
@@ -277,7 +275,7 @@ func ProtectFiles(existing []backend.Mount, paths []string) ([]backend.Mount, er
 func AddWorktree(mounts *[]backend.Mount, project model.Project, validatedDirs *[]string, readOnly bool, sensitive SensitivePaths) {
 	gitFile := filepath.Join(project.Dir, ".git")
 	data, err := readRegularFileInDir(project.Dir, ".git")
-	if errors.Is(err, errSymlinkFile) {
+	if errors.Is(err, util.ErrSymlinkFile) {
 		logx.Warnf("Ignoring .git symlink: %s", gitFile)
 		return
 	}
@@ -301,7 +299,7 @@ func AddWorktree(mounts *[]backend.Mount, project model.Project, validatedDirs *
 	if !filepath.IsAbs(gitdirPath) {
 		gitdirPath = filepath.Join(project.Dir, gitdirPath)
 	}
-	gitdirPath, err = filepath.EvalSymlinks(gitdirPath)
+	gitdirPath, err = resolveExistingPath(gitdirPath)
 	if err != nil {
 		return
 	}
@@ -346,7 +344,7 @@ func resolveWorktreeCommondir(gitdirPath string) (string, bool) {
 	if !filepath.IsAbs(commondirPath) {
 		commondirPath = filepath.Join(gitdirPath, commondirPath)
 	}
-	commondirPath, err = filepath.EvalSymlinks(commondirPath)
+	commondirPath, err = resolveExistingPath(commondirPath)
 	if err != nil {
 		return "", false
 	}
@@ -399,36 +397,11 @@ func readWorktreeBackPointer(gitdirPath string) (string, error) {
 }
 
 func readRegularFileInDir(dir string, name string) ([]byte, error) {
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = root.Close() }()
-
-	info, err := root.Lstat(name)
-	if err != nil {
-		return nil, err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return nil, errSymlinkFile
-	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("not a regular file: %s", name)
-	}
-
-	file, err := root.Open(name)
+	file, err := util.OpenRegularFile(dir, name, false)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = file.Close() }()
-
-	openedInfo, err := file.Stat()
-	if err != nil {
-		return nil, err
-	}
-	if !os.SameFile(info, openedInfo) {
-		return nil, fmt.Errorf("file changed while opening: %s", name)
-	}
 
 	data, err := io.ReadAll(io.LimitReader(file, maxWorktreeMetadataBytes+1))
 	if err != nil {
@@ -448,14 +421,24 @@ func resolveExistingPath(path string) (string, error) {
 	return filepath.EvalSymlinks(absPath)
 }
 
+// mountPathDelimiters are the characters that --mount or, on SELinux hosts,
+// --volume cannot carry in a path; rendering refuses such a mount (see
+// docker.MountFlags).
+const mountPathDelimiters = ",\"\r\n:"
+
 // validateWorktreeMountPath enforces the policy for paths derived from a
 // repo's `.git` pointer. The path must resolve to inside project.RealDir unless
 // it belongs to a verified external linked-worktree relationship. System
 // directories are hard-blocked (unlike --add-dir, where IsSystemDir is only
 // warned), and so are sensitive paths outside the project, even with
 // --allow-sensitive-mounts: the pointer comes from the repository. Returns the
-// resolved path and true on success.
+// resolved path and true on success. Callers pass a path resolveExistingPath
+// returned, so the delimiter check sees the path that is mounted.
 func validateWorktreeMountPath(path string, validatedDirs *[]string, projectReal string, label string, allowExternal bool, sensitive SensitivePaths) (string, bool) {
+	if strings.ContainsAny(path, mountPathDelimiters) {
+		logx.Warnf("Ignoring .git %s pointer with a comma, a double quote, a colon or a line break: %q", label, path)
+		return "", false
+	}
 	if !allowExternal && !util.PathWithin(projectReal, path) {
 		logx.Warnf("Ignoring .git %s pointer outside project dir: %s", label, path)
 		return "", false

@@ -70,7 +70,7 @@ func (m authManager) Prepare(env *[]string, stores storeSet) (model.AuthState, S
 		_, err := hooks.OnAuthReady(authCtx)
 		return err
 	}); err != nil {
-		logx.Warnf("Auth ready hook failed: %v", err)
+		return model.AuthState{}, SecretMapping{}, fmt.Errorf("prepare auth store: %w", err)
 	}
 
 	secretsLayers, err := auth.ResolveSecretsLayers(m.host.Home, m.project.Hash, m.profile.Name, m.auth.SecretsScope)

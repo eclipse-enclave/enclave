@@ -83,7 +83,7 @@ func warnUnknownFilesEntries(filesDir string, name string, warn func(string)) {
 			continue
 		default:
 			warn(fmt.Sprintf("extension %q: %s is not a recognized files/ entry (only %s and %s are honored); ignoring",
-				name, filepath.Join(filesDir, entry.Name()), model.ExtensionFilesHomeDir, model.ExtensionFilesWorkspaceDir))
+				name, util.DisplaySafe(filepath.Join(filesDir, entry.Name())), model.ExtensionFilesHomeDir, model.ExtensionFilesWorkspaceDir))
 		}
 	}
 }
@@ -190,9 +190,11 @@ func hasSpecFile(paths model.Paths, name string, kind string) bool {
 // to stdout). ListTools/ListFeatures are invoked from Cobra dynamic-completion
 // callbacks (internal/cli/completion.go), and Cobra's __complete protocol
 // parses all of stdout as completion candidates — any warning printed to
-// stdout during spec loading would corrupt shell completion output.
+// stdout during spec loading would corrupt shell completion output. The
+// message can quote the spec document, so its control characters are
+// replaced.
 func specWarn(msg string) {
-	_, _ = fmt.Fprintf(os.Stderr, "warn: %s\n", msg)
+	_, _ = fmt.Fprintf(os.Stderr, "warn: %s\n", util.DisplaySafeLines(msg))
 }
 
 // specSourceLabel produces a human-readable identifier for a spec-sourced

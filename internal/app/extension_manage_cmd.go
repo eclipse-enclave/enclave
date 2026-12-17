@@ -16,6 +16,7 @@ import (
 	"enclave/internal/buildinfo"
 	"enclave/internal/extinstall"
 	"enclave/internal/logx"
+	"enclave/internal/util"
 )
 
 // newExtinstallEnv wires the installer to the real host.
@@ -98,7 +99,7 @@ func reportExtensionResults(req extinstall.Request, results []extinstall.ActionR
 		return extensionExitCode(results, err)
 	}
 	if err != nil {
-		logx.Errorf("%v", err)
+		logx.Errorf("%s", util.DisplaySafeLines(err.Error()))
 	}
 	for _, result := range results {
 		if result.Action != extinstall.ActionFailed {
@@ -111,12 +112,15 @@ func reportExtensionResults(req extinstall.Request, results []extinstall.ActionR
 
 // extensionErrorLine formats one failed result for the human-facing log.
 // Installer error messages never name the extension; ActionResult.Name does,
-// and an empty one means a whole-run failure.
+// and an empty one means a whole-run failure. Both can carry text from the
+// extension or from git, so control characters are replaced; a multi-line git
+// error keeps its lines.
 func extensionErrorLine(result extinstall.ActionResult) string {
+	message := util.DisplaySafeLines(result.Error)
 	if result.Name == "" {
-		return result.Error
+		return message
 	}
-	return fmt.Sprintf("%s: %s", result.Name, result.Error)
+	return fmt.Sprintf("%s: %s", util.DisplaySafe(result.Name), message)
 }
 
 func extensionExitCode(results []extinstall.ActionResult, err error) int {

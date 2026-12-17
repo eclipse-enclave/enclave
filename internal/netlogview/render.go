@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"enclave/internal/logx"
@@ -297,14 +296,7 @@ func displaySafeEvent(event netlog.Event) netlog.Event {
 	return event
 }
 
-func displaySafe(value string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsPrint(r) {
-			return r
-		}
-		return '?'
-	}, value)
-}
+func displaySafe(value string) string { return util.DisplaySafe(value) }
 
 func denyColor(deny int) logx.Color {
 	if deny > 0 {

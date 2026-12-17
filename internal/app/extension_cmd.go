@@ -13,6 +13,7 @@ import (
 
 	"enclave/internal/config"
 	"enclave/internal/logx"
+	"enclave/internal/util"
 )
 
 func runExtensionList(ctx *AppContext) int {
@@ -89,6 +90,7 @@ func loadErrorSummary(err error) string {
 }
 
 func printExtensionLine(name string, source string, description string) {
+	name, description = util.DisplaySafe(name), util.DisplaySafe(description)
 	if description == "" {
 		fmt.Printf("  %-14s %-9s\n", name, source)
 		return

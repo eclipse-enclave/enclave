@@ -94,6 +94,9 @@ func TestResolveToolSettingsTemplateRejectsInvalidSettingsFile(t *testing.T) {
 		"settings.json":                     "must start with",
 		"usertool-":                         "missing a template name",
 		"usertool-../../../host-secret.txt": "path separator",
+		"usertool-a\n  second line":         "non-printable characters",
+		"usertool-a\x1b[2Kb":                "non-printable characters",
+		"usertool-a\u202eb":                 "non-printable characters",
 	}
 	for settingsFile, wantError := range cases {
 		_, err := ResolveToolSettingsTemplate(paths, "usertool", settingsFile)

@@ -17,6 +17,7 @@ import (
 	"golang.org/x/term"
 
 	"enclave/internal/logx"
+	"enclave/internal/util"
 )
 
 // A run touches several extensions, so every block this package prints opens
@@ -77,6 +78,7 @@ func (s Style) paint(text string, color logx.Color) string {
 // left and a caption such as `tool @ 8f0bbc7` on the right. When the two do not
 // fit on one line the caption moves below the rule rather than being truncated.
 func (e Env) section(name string, caption string) {
+	name, caption = util.DisplaySafe(name), util.DisplaySafe(caption)
 	w := e.narrate()
 	style := e.Style
 	width := style.width()
@@ -121,7 +123,10 @@ func (r *rowSet) add(label string, value string) {
 func (r *rowSet) empty() bool { return len(r.labels) == 0 }
 
 // render writes the buffered rows, wrapping each value into the column so a
-// long list of domains or directives stays inside the terminal.
+// long list of domains or directives stays inside the terminal. Values come
+// from the extension, so util.DisplaySafe first replaces their control and
+// format characters with '?', and each value prints as plain text on its own
+// row. The other narration helpers do the same.
 func (r *rowSet) render(w io.Writer, style Style) {
 	labelWidth := 0
 	for _, label := range r.labels {
@@ -133,7 +138,7 @@ func (r *rowSet) render(w io.Writer, style Style) {
 
 	for i, label := range r.labels {
 		padding := strings.Repeat(" ", labelWidth-displayWidth(label)+labelGap)
-		lines := wrapValue(r.values[i], valueWidth)
+		lines := wrapValue(util.DisplaySafe(r.values[i]), valueWidth)
 		_, _ = fmt.Fprintf(w, "%s%s%s%s\n", bodyIndent, style.paint(label, logx.ColorDim), padding, lines[0])
 		for _, line := range lines[1:] {
 			_, _ = fmt.Fprintf(w, "%s%s\n", continuation, line)
@@ -171,13 +176,13 @@ const (
 )
 
 func (e Env) outcome(mark string, color logx.Color, format string, args ...any) {
-	_, _ = fmt.Fprintf(e.narrate(), "%s%s %s\n", bodyIndent, e.Style.paint(mark, color), fmt.Sprintf(format, args...))
+	_, _ = fmt.Fprintf(e.narrate(), "%s%s %s\n", bodyIndent, e.Style.paint(mark, color), util.DisplaySafe(fmt.Sprintf(format, args...)))
 }
 
 // note is a continuation under the outcome line it qualifies, indented past the
 // marker so the two read as one item.
 func (e Env) note(format string, args ...any) {
-	_, _ = fmt.Fprintf(e.narrate(), "%s  %s\n", bodyIndent, e.Style.paint(fmt.Sprintf(format, args...), logx.ColorDim))
+	_, _ = fmt.Fprintf(e.narrate(), "%s  %s\n", bodyIndent, e.Style.paint(util.DisplaySafe(fmt.Sprintf(format, args...)), logx.ColorDim))
 }
 
 // unchanged reports a no-op on one line instead of opening a section for it.
@@ -187,8 +192,8 @@ func (e Env) unchanged(name string, format string, args ...any) {
 	_, _ = fmt.Fprintf(e.narrate(), "%s%s %s %s\n",
 		bodyIndent,
 		e.Style.paint(markOK, logx.ColorGreen),
-		name,
-		e.Style.paint(fmt.Sprintf(format, args...), logx.ColorDim))
+		util.DisplaySafe(name),
+		e.Style.paint(util.DisplaySafe(fmt.Sprintf(format, args...)), logx.ColorDim))
 }
 
 // summarize closes a run that touched more than one extension with a count per

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"enclave/internal/model"
 	"enclave/internal/util"
 )
 
@@ -74,6 +75,18 @@ func copyExtensionTree(srcDir string, dstDir string, limits copyLimits) error {
 			// A gitlink file (submodule marker) at this name is not a real
 			// extension file either; skip it the same as the directory form.
 			return nil
+		}
+		// A name is printed in the capability summary, warnings, errors and
+		// --help, and a host command's name becomes a verb, so it has to read
+		// back as written. This check runs before any message below names rel,
+		// and the walk visits a directory before its contents, so every later
+		// message names a printable path.
+		if !util.IsDisplaySafe(entry.Name()) {
+			return fmt.Errorf("refusing %q: file names must be valid UTF-8 and contain only printable Unicode characters", rel)
+		}
+		if filepath.Dir(rel) == filepath.Join(model.CommandsDirName, model.CommandsHostDirName) && !util.IsCommandName(entry.Name()) {
+			// %+q shows the blank characters as escapes.
+			return fmt.Errorf("refusing %+q: host command names may not contain blank characters", rel)
 		}
 		if util.HasPathTraversal(rel) {
 			return fmt.Errorf("refusing %s: path escapes the extension directory", rel)

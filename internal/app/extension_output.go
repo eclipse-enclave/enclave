@@ -16,6 +16,7 @@ import (
 	"enclave/internal/extinstall"
 	"enclave/internal/model"
 	"enclave/internal/network"
+	"enclave/internal/util"
 )
 
 // extensionSchemaVersion is the envelope version shared by `list --json` and
@@ -194,13 +195,16 @@ func encodeIndentedJSON(w io.Writer, v any) error {
 
 // listingSuffix renders everything appended to one extension's listing line:
 // its provenance, then the host commands it contributes. Both are the text
-// counterpart of a `list --json` field, so the two views stay in step.
+// counterpart of a `list --json` field, so the two views stay in step. The
+// provenance comes from the extension's source, so non-printable characters
+// are replaced here; the JSON fields keep the values as they are. The name in
+// front of it needs no such step: IsExtensionDir only admits printable ones.
 func listingSuffix(entry extinstall.Managed) string {
 	suffix := provenanceSuffix(entry)
 	if len(entry.HostCommands) > 0 {
 		suffix += fmt.Sprintf(" [host: %s]", strings.Join(entry.HostCommands, ", "))
 	}
-	return suffix
+	return util.DisplaySafe(suffix)
 }
 
 // provenanceSuffix renders the bracketed provenance appended to a listing line

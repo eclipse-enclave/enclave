@@ -10,6 +10,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -48,6 +49,7 @@ type Defaults struct {
 	ImageInbox             *bool               `json:"image_inbox"`
 	SessionTint            string              `json:"session_tint"`
 	HostEnv                map[string]string   `json:"host_env"`
+	Preferences            map[string]any      `json:"preferences"`
 	Timezone               string              `json:"timezone"`
 	BaseImage              string              `json:"base_image"`
 	Devcontainer           *bool               `json:"devcontainer"`
@@ -551,6 +553,10 @@ func mergeDefaults(base Defaults, override Defaults) Defaults {
 			if incomingField.Len() > 0 {
 				targetField.Set(reflect.ValueOf(mergeStringMap(targetField.Interface().(map[string]string), incomingField.Interface().(map[string]string))))
 			}
+		case OptionKindJSONMap:
+			if incomingField.Len() > 0 {
+				targetField.Set(reflect.ValueOf(mergeJSONMap(targetField.Interface().(map[string]any), incomingField.Interface().(map[string]any))))
+			}
 		}
 	}
 
@@ -565,6 +571,15 @@ func setDefaultsStringSlice(field reflect.Value, values []string) {
 		return
 	}
 	field.Set(reflect.ValueOf(values))
+}
+
+// mergeJSONMap merges JSON-valued maps key by key, the override winning. Null
+// values are kept: they record a removal the consumer applies.
+func mergeJSONMap(base, override map[string]any) map[string]any {
+	merged := make(map[string]any, len(base)+len(override))
+	maps.Copy(merged, base)
+	maps.Copy(merged, override)
+	return merged
 }
 
 func mergeToolOverrides(base map[string]Defaults, override map[string]Defaults) map[string]Defaults {

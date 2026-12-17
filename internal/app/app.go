@@ -185,7 +185,10 @@ func Run(args []string) int {
 	}
 
 	if parsed.Action == "theia" || parsed.Action == "theia-next" {
-		return runTheia(theia.Variant(parsed.Action), projectDir, parsed.Options)
+		// Preferences come from the variant's tool override, whatever tool the
+		// options select for finding the session.
+		theiaOpts, _, _ := config.ResolveOptionsForTool(cliOpts, cliSources, globalDefaults, projectDefaults, parsed.Action)
+		return runTheia(theia.Variant(parsed.Action), projectDir, parsed.Options, theiaOpts.Preferences)
 	}
 
 	paths, err := config.ResolvePaths()

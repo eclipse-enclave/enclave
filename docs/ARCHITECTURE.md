@@ -579,3 +579,9 @@ String maps (`OptionKindStringMap`, `ApplyStringMap`; currently `host_env`) go
 through the generated `ApplyDefaultsWithSource`, which calls `mergeStringMap`:
 keys merge across layers, a later layer replaces a key's value, no layer can
 remove an inherited key, and `enclave config --json` reports an object.
+
+JSON maps (`OptionKindJSONMap`, `ApplyJSONMap`; currently `preferences`) merge
+the same way through `mergeJSONMap`, with arbitrary JSON values. Merging keeps
+`null` values, so the consumer can treat them as removals:
+`theia.LoadPreferences` drops them after layering the built-in defaults and
+the deprecated preference files below the option.

@@ -227,6 +227,16 @@ func OptionSpecs() []OptionSpec {
 			},
 		},
 		{
+			Name:  "preferences",
+			Group: OptionGroupRun,
+			ApplyDefaultsWithSource: func(opts *model.Options, defaults Defaults, source model.OptionSource, sources *model.OptionSources) {
+				if canOverride(sources.Preferences, source) && len(defaults.Preferences) > 0 {
+					opts.Preferences = mergeJSONMap(opts.Preferences, defaults.Preferences)
+					sources.Preferences = source
+				}
+			},
+		},
+		{
 			Name:  "timezone",
 			Group: OptionGroupRun,
 			ApplyDefaultsWithSource: func(opts *model.Options, defaults Defaults, source model.OptionSource, sources *model.OptionSources) {

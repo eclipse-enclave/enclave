@@ -740,6 +740,8 @@ func capabilityFieldCases() map[string]capabilityFieldCase {
 		"Spec.DeniedDomains":      {func(c *capabilities) { c.Spec.DeniedDomains = []string{"deny.example"} }, "deny.example", "denied domain deny.example"},
 		"Spec.Ports": {func(c *capabilities) { c.Spec.Ports = []config.SpecPortSummary{{Container: 12345, Publish: true}} },
 			"12345 (published on the host)", "port 12345 (published on the host)"},
+		"Spec.CallbackPorts": {func(c *capabilities) { c.Spec.CallbackPorts = []int{28932} },
+			"28932 (callback, published on the host)", "port 28932 (callback, published on the host)"},
 		"Spec.Caches": {func(c *capabilities) {
 			c.Spec.Caches = []config.SpecCacheSummary{{Name: "m2", Target: ".m2/repository"}}
 		}, "m2 -> $HOME/.m2/repository", "project cache m2 -> $HOME/.m2/repository"},
@@ -756,6 +758,8 @@ func capabilityFieldCases() map[string]capabilityFieldCase {
 		}, "scope session", "agent memory"},
 		"Spec.StatePaths": {func(c *capabilities) { c.Spec.StatePaths = []string{"memories/"} },
 			"memories/", "preserved state path memories/"},
+		"Spec.SharedAuthDirs": {func(c *capabilities) { c.Spec.SharedAuthDirs = []string{"oauth-credentials"} },
+			"oauth-credentials", "shared auth dir oauth-credentials"},
 		"Spec.PostStartOpenIDE": {func(c *capabilities) { c.Spec.PostStartOpenIDE = "theia" },
 			"launched on the host", "post-start IDE launch"},
 		"Spec.CredentialEnv": {func(c *capabilities) { c.Spec.CredentialEnv = []string{"MY_TOKEN"} }, "MY_TOKEN", "credential MY_TOKEN"},

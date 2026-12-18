@@ -16,11 +16,21 @@ sandbox:
   configDir: .theia-ide-next
   skillsDir: .theia-ide-next/skills
   passthroughPaths: [deployedPlugins/, skills/]
+  callbackPorts:
+    # OAuth redirects the host browser sends to 127.0.0.1 in the container:
+    # ChatGPT sign-in (port fixed by OpenAI's client registration) and remote
+    # MCP server sign-in (Theia reads the port from portEnv).
+    - port: 1455
+      label: ChatGPT sign-in
+    - port: 28932
+      label: MCP sign-in
+      onConflict: nextFree
+      portEnv: THEIA_MCP_OAUTH_CALLBACK_PORT
   statePaths:
     # Backend state that must survive the passthrough overlay, which rebuilds
     # the store on every start: extension data and storage, workspace data,
     # custom AI prompts, AI chat history, model snapshots, backend settings,
-    # and recent workspaces.
+    # recent workspaces, and AI OAuth credentials (ChatGPT, MCP sign-ins).
     - globalStorage/
     - plugin-storage/
     - workspace-storage/
@@ -30,6 +40,10 @@ sandbox:
     - model-snapshots/
     - backend-settings.json
     - recentworkspace.json
+    - oauth-credentials/
+  # AI sign-ins (ChatGPT, MCP servers) shared by every project. Without the
+  # shared auth scope they stay in the project store (see statePaths).
+  sharedAuthDirs: [oauth-credentials]
 
 postStart:
   openIDE: theia-next

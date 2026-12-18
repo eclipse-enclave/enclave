@@ -142,13 +142,16 @@ func publishedHostIP(ports []string, port string) string {
 	return util.DefaultPortHostIP
 }
 
+// ensureHostPortAvailable fails when the OAuth callback port is taken on the
+// host, pointing at `enclave ps` because another session (for example a Theia
+// session publishing its callback port) is the usual holder.
 func ensureHostPortAvailable(hostIP string, port string, providerName string) error {
 	holder, err := util.HostPortHolder(hostIP, port)
 	if err != nil {
 		return fmt.Errorf("%s oauth requires host port %s on %s: %w", providerName, port, hostIP, err)
 	}
 	if holder != "" {
-		return fmt.Errorf("host port %s is already in use on %s; %s oauth requires it", port, holder, providerName)
+		return fmt.Errorf("host port %s is already in use on %s; %s oauth requires it (`enclave ps` lists sessions that publish it)", port, holder, providerName)
 	}
 	return nil
 }

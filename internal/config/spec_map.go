@@ -326,6 +326,18 @@ func buildPorts(doc specDocument) []model.PortConfig {
 	return out
 }
 
+// buildCallbackPorts maps specCallbackPort entries onto model.CallbackPortConfig.
+func buildCallbackPorts(ports []specCallbackPort) []model.CallbackPortConfig {
+	if len(ports) == 0 {
+		return nil
+	}
+	out := make([]model.CallbackPortConfig, 0, len(ports))
+	for _, p := range ports {
+		out = append(out, model.CallbackPortConfig{Port: p.Port, Label: p.Label, OnConflict: p.OnConflict, PortEnv: p.PortEnv})
+	}
+	return out
+}
+
 // buildCaches maps specCache entries onto model.CacheConfig.
 func buildCaches(doc specDocument) []model.CacheConfig {
 	if len(doc.Caches) == 0 {
@@ -382,9 +394,11 @@ func specToProfile(doc specDocument) model.Profile {
 	p.MemoryScope = sb.MemoryScope
 	p.NoMemoryArgs = sb.NoMemoryArgs
 	p.StatePaths = sb.StatePaths
+	p.SharedAuthDirs = sb.SharedAuthDirs
 	p.SettingsFile = sb.SettingsFile
 	p.SettingsTarget = sb.SettingsTarget
 	p.PassthroughPaths = sb.PassthroughPaths
+	p.CallbackPorts = buildCallbackPorts(sb.CallbackPorts)
 	p.QEMUMinMemoryMiB = sb.QEMUMinMemoryMiB
 	p.QEMUStoreCacheMmap = sb.QEMUStoreCacheMmap
 	p.HostConfigDir = sb.HostConfigDir

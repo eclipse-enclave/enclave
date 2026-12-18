@@ -18,6 +18,7 @@ import (
 	"enclave/internal/model"
 	"enclave/internal/mounts"
 	"enclave/internal/network"
+	"enclave/internal/util"
 )
 
 type networkManager struct {
@@ -46,7 +47,7 @@ func (m networkManager) Prepare(_ string, authState model.AuthState, _ SecretMap
 		Build:      m.build,
 		RunSources: m.runSources,
 	}
-	loopbackPorts := m.handler.LoopbackPorts(runCtx)
+	loopbackPorts := util.Dedupe(append(m.handler.LoopbackPorts(runCtx), m.callbackPorts...))
 
 	ports := mounts.ResolvePorts(m.run.Ports)
 

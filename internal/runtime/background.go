@@ -70,6 +70,10 @@ func (r *Runtime) warnPostStartInteractive() {
 	}
 	logx.Warnf("tool %q normally opens the %q IDE on start; this foreground session skips it, so attach the IDE to the container with `enclave %s <container>`",
 		r.profile.Name, r.profile.PostStart.OpenIDE, r.profile.PostStart.OpenIDE)
+	if r.run.Shell && len(r.profile.CallbackPorts) > 0 {
+		logx.Warnf("Shell sessions do not publish %s callback ports, so browser sign-ins from an attached IDE cannot complete; start the session without `shell` to sign in",
+			r.profile.Name)
+	}
 }
 
 // runPostStart performs profile-declared side effects after the container is

@@ -50,6 +50,7 @@ Reference documentation for Eclipse Enclave. For a guided introduction, see the
 |------|--------|
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Build quick start, where changes go, pull request checklist |
 | [DEV.md](DEV.md) | Full build, test, packaging, and code-generation guide |
+| [REVIEWING.md](REVIEWING.md) | Pull request review flow with the AI review, review checklist, merging |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Architecture, repository layout, option resolution, diagrams |
 | [RELEASING.md](RELEASING.md) | Release process and release acceptance testing |
 | [runtime/stores.md](runtime/stores.md) | Persistent store lifecycle and auth reconciliation |

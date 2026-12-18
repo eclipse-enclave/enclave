@@ -3,6 +3,7 @@ Thank you for your Pull Request. Please provide a description and review
 the requirements below.
 
 Contributors guide: https://github.com/eclipse-enclave/enclave/blob/main/CONTRIBUTING.md
+Review flow: https://github.com/eclipse-enclave/enclave/blob/main/docs/REVIEWING.md#review-flow
 
 Note: Security vulnerabilities should not be disclosed on GitHub, through a PR or any
 other means. See SECURITY.md at the root of this repository, to learn how to report

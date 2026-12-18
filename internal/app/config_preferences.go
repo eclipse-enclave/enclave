@@ -87,7 +87,7 @@ func renderIDESessionPreferences(prefs ideSessionPreferences, isIDE bool) {
 		if err != nil {
 			encoded = []byte(fmt.Sprint(pref.Value))
 		}
-		fmt.Fprintf(w, "  %s=%s\t%s\n", pref.Key, encoded, pref.Source)
+		_, _ = fmt.Fprintf(w, "  %s=%s\t%s\n", pref.Key, encoded, pref.Source)
 	}
 	_ = w.Flush()
 }

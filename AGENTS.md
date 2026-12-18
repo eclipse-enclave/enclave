@@ -65,7 +65,14 @@ Do not push, publish releases, or modify remote issues/PRs unless the maintainer
 
 Do not edit `CHANGELOG.md` in a PR, except the release-prep PR. Describe user-visible changes in the `changelog` block of the PR description, or write `none` there, as the [pull request checklist](CONTRIBUTING.md#pull-request-checklist) explains.
 
-When reviewing, a missing `CHANGELOG.md` entry is not a finding. These are: an empty or missing `changelog` block, a user-visible change marked `none`, a note not written in the user's terms, and a `Breaking changes` checkbox that disagrees with the `Breaking:` items.
+## Reviewing Pull Requests
+
+Reviews of pull requests follow [the review rules](docs/REVIEWING.md):
+
+- Check the PR against the [review checklist](docs/REVIEWING.md#review-checklist).
+- When reviewing, a missing `CHANGELOG.md` entry is not a finding. These are: an empty or missing `changelog` block, a user-visible change marked `none`, a note not written in the user's terms, and a `Breaking changes` checkbox that disagrees with the `Breaking:` items.
+- Do not report personal preferences or style questions, see [no nitpicking](docs/REVIEWING.md#changes-no-nit).
+- Report issues outside the scope of the PR as follow-ups. They need no fix in the PR and do not block the [AI approval](docs/REVIEWING.md#ai-review-approval).
 
 ## Documentation
 

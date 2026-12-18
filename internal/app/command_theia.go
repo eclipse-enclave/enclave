@@ -19,8 +19,9 @@ import (
 // runTheia launches the host-installed Theia (or Theia-Next) IDE attached to
 // a running enclave container. The single positional CLI argument may be a
 // container name or a session name; if omitted, the command auto-selects when
-// exactly one managed container is running.
-func runTheia(variant theia.Variant, projectDir string, opts model.Options) int {
+// exactly one managed container is running. preferences is the preferences
+// option resolved for the variant, which can differ from the tool opts selects.
+func runTheia(variant theia.Variant, projectDir string, opts model.Options, preferences map[string]any) int {
 	if !variant.Valid() {
 		logx.Errorf("unsupported theia variant: %q", variant)
 		return 1
@@ -55,7 +56,16 @@ func runTheia(variant theia.Variant, projectDir string, opts model.Options) int 
 		return 1
 	}
 
-	prefs, err := theia.LoadPreferences(home, projectDir, theia.ContainerYoloEnabled(ctx, be, containerName))
+	for _, warning := range theia.LegacyFileWarnings(home, projectDir, variant) {
+		logx.Warnf("%s", warning.Message)
+	}
+	prefs, err := theia.LoadPreferences(theia.Inputs{
+		Home:       home,
+		ProjectDir: projectDir,
+		Variant:    variant,
+		Configured: preferences,
+		Yolo:       theia.ContainerYoloEnabled(ctx, be, containerName),
+	})
 	if err != nil {
 		logx.Errorf("%v", err)
 		return 1

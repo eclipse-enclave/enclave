@@ -147,39 +147,48 @@ container; keep skills you need across sessions as managed skills.
 `enclave-help` reads the docs bundled at `/usr/share/doc/enclave`, which is
 outside the workspace. The agent needs shell access (the Coder agent has it in
 yolo sessions, see [IDE preferences](#ide-preferences)) or the path in the
-`ai-features.workspaceFunctions.allowedExternalPaths` preference. With
-`--no-yolo`, Enclave sends no preferences, so set that one in Theia's own
-settings.
+`ai-features.workspaceFunctions.allowedExternalPaths` preference, which you
+can set with the `preferences` option.
 
 ## IDE preferences
 
 When Enclave opens the IDE, it passes session preferences with
-`--session-preference`. They let the in-IDE agent act without per-action
-confirmation, so they are sent only in yolo sessions (the default). With
-`--no-yolo` nothing is sent, not even your overrides.
+`--session-preference`. Set your own with the `preferences` option in the
+global or project `config.json`:
+
+```json
+{
+  "tool_overrides": {
+    "theia-next": {
+      "preferences": {
+        "editor.fontSize": 14,
+        "ai-features.agentMode.enabled": null
+      }
+    }
+  }
+}
+```
+
+A key replaces the preference's whole value (objects are not merged); `null`
+stops sending it, including a built-in default. Layering and the deprecated
+preference files are described in
+[Theia preferences](../../../docs/configuration.md#theia-preferences).
+`enclave config --tool theia-next` shows what the IDE receives.
+
+Your preferences are sent in every session. The built-in defaults let the
+in-IDE agent act without per-action confirmation, so they are sent only in
+yolo sessions (the default), not with `--no-yolo`:
 
 | Preference | Built-in default |
 |------------|------------------|
 | `ai-features.AiEnable.enableAI` | `true` |
 | `ai-features.agentMode.enabled` | `true` |
-| `ai-features.chat.defaultChatAgent` | `"Coder"` |
 | `ai-features.chat.defaultToolConfirmation` | `"always_allow"` |
 | `ai-features.chat.toolConfirmation` | `{"shellExecute": "always_allow"}` |
 | `ai-features.agentSettings` | `{"Coder": {"capabilityOverrides": {"shell-execution": true}}}` |
 
-Overrides, highest wins:
-
-1. Project: `~/.config/enclave/projects/<hash>/config.json` under
-   `{"theia":{"preferences":{...}}}`
-2. Global: `~/.config/enclave/tools/theia/preferences.json` (flat map)
-3. Built-in defaults
-
-An override replaces a preference's whole value (objects are not merged), and
-a default can be changed but not removed. On macOS the config root differs; see
-[Host directories](../../../docs/configuration.md#host-directories).
-
-The override files are shared with the `theia` tool; both variants read
-`tools/theia/preferences.json` and the same `theia` key in project config.
+Enclave does not choose a default chat agent; set
+`ai-features.chat.defaultChatAgent` to pick one.
 
 ## Files
 

@@ -91,7 +91,9 @@ rebuilds images.
 They attach the host-installed IDE to a running container of any tool; the
 name is optional when one container runs. To start a new session with the IDE,
 use `enclave --tool theia`, which runs detached, opens the IDE, and prints the
-container name for a later `enclave theia <container>`.
+container name for a later `enclave theia <container>`. Both commands send the
+[`preferences`](configuration.md#theia-preferences) of the variant they open,
+whatever tool the container runs.
 
 ### Network
 

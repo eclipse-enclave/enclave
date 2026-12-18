@@ -52,6 +52,7 @@ type RunOptions struct {
 	Admin                    bool
 	SessionTint              string
 	HostEnv                  map[string]string
+	Preferences              map[string]any
 	Timezone                 string
 	CmdArgs                  []string
 	NoHistory                bool

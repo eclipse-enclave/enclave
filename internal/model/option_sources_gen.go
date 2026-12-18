@@ -46,6 +46,7 @@ type RunOptionSources struct {
 	NoHistory                OptionSource
 	NoMemory                 OptionSource
 	Ports                    OptionSource
+	Preferences              OptionSource
 	ProjectMount             OptionSource
 	SensitiveDirExceptions   OptionSource
 	SessionName              OptionSource
@@ -119,6 +120,7 @@ func DefaultOptionSources() OptionSources {
 			NoHistory:                SourceDefault,
 			NoMemory:                 SourceDefault,
 			Ports:                    SourceDefault,
+			Preferences:              SourceDefault,
 			ProjectMount:             SourceDefault,
 			SensitiveDirExceptions:   SourceDefault,
 			SessionName:              SourceDefault,
@@ -283,6 +285,9 @@ func MergeOptionSources(base OptionSources, override OptionSources) OptionSource
 	}
 	if override.Ports != SourceUnset {
 		base.Ports = override.Ports
+	}
+	if override.Preferences != SourceUnset {
+		base.Preferences = override.Preferences
 	}
 	if override.Progress != SourceUnset {
 		base.Progress = override.Progress

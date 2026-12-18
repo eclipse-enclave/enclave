@@ -71,7 +71,7 @@ Each `options.<name>` entry has:
 
 | Field | Content |
 |-------|---------|
-| `kind` | `string`, `bool`, `string_slice`, or `string_map` |
+| `kind` | `string`, `bool`, `string_slice`, `string_map`, or `json_map` |
 | `value` | The typed value a run with the same options uses, normalized and validated (lowercased domains, conflict resolution, qemu coercion); only normalized if validation fails. Lists are always arrays, maps always objects |
 | `source` | The layer that last set the raw option: `default`, `global`, `project`, `tool_override`, or `cli` |
 | `layers` | The raw value each of `global`, `project`, `tool_override`, and `cli` sets, after ignored keys are dropped and before normalization. Absent layers do not set the option. List entries keep their `+`/`-` prefixes as written; `tool_override` shows the two files' overrides combined |
@@ -83,6 +83,12 @@ Each `options.<name>` entry has:
 - `host_config_paths` and `yolo` are resolved against the tool (`null`
   without one); `yolo` adds `resolvedBy` (`cli`, `config`, or `tool`).
 - `backend` keeps the configured value, including `auto`.
+- `preferences` (`json_map`) is what opening the IDE sends: for `theia` and
+  `theia-next`, the merged option with `null` removals applied, plus, in
+  yolo sessions, the built-in defaults and the deprecated preference files;
+  `{}` for other tools; `null` without a tool or when a preference file cannot
+  be read (with a `validation` warning). `layers` keeps the `null`s as
+  written.
 
 Warning codes:
 
@@ -93,6 +99,7 @@ Warning codes:
 | `tool_unresolved` | No tool selected |
 | `tool_unavailable` | Tool profile cannot be loaded; also makes `valid` false |
 | `project_unavailable` | Project cannot be resolved |
+| `deprecated_config` | Config read from a deprecated location, e.g. a Theia preferences file; `path` names the file |
 | `validation` | A validation finding, e.g. an ignored option |
 
 - `valid: false` keeps exit code 0. Validation runs `enclave run`'s checks

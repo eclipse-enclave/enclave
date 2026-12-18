@@ -47,6 +47,7 @@ func TestMergeDefaultsCoversAllFields(t *testing.T) {
 		ImageInbox:             &trueVal,
 		SessionTint:            "#2a0f12",
 		HostEnv:                map[string]string{"TEST_HOST_ENV": "1"},
+		Preferences:            map[string]any{"test.preference": true},
 		Timezone:               "UTC",
 		BaseImage:              "test-base-image",
 		Devcontainer:           &trueVal,

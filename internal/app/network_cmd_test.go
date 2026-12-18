@@ -291,6 +291,8 @@ network:
 			field.Set(reflect.ValueOf([]string{"probe.example.com"}))
 		case config.OptionKindStringMap:
 			field.Set(reflect.ValueOf(map[string]string{"PROBE": "probe.example.com"}))
+		case config.OptionKindJSONMap:
+			field.Set(reflect.ValueOf(map[string]any{"probe": "probe.example.com"}))
 		default:
 			field.SetString("probe")
 		}

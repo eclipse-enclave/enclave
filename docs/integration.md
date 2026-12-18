@@ -84,10 +84,11 @@ Each `options.<name>` entry has:
   without one); `yolo` adds `resolvedBy` (`cli`, `config`, or `tool`).
 - `backend` keeps the configured value, including `auto`.
 - `preferences` (`json_map`) is what opening the IDE sends: for `theia` and
-  `theia-next`, the merged option with `null` removals applied, plus the
-  built-in defaults in yolo sessions and the deprecated preference files; `{}`
-  for other tools; `null` without a tool or when a preference file cannot be
-  read (with a `validation` warning). `layers` keeps the `null`s as written.
+  `theia-next`, the merged option with `null` removals applied, plus, in
+  yolo sessions, the built-in defaults and the deprecated preference files;
+  `{}` for other tools; `null` without a tool or when a preference file cannot
+  be read (with a `validation` warning). `layers` keeps the `null`s as
+  written.
 
 Warning codes:
 

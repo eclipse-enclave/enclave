@@ -89,33 +89,41 @@ func TestLoadPreferences_YoloDisabledSkipsDefaults(t *testing.T) {
 	}
 }
 
-func TestLoadPreferences_YoloDisabledSendsUserPreferencesOnly(t *testing.T) {
+func TestLoadPreferences_YoloDisabledSendsOnlyTheOption(t *testing.T) {
 	home := t.TempDir()
+	project := t.TempDir()
 	writeJSON(t, filepath.Join(config.HostToolConfigDir(home, "theia"), "preferences.json"),
-		map[string]any{"editor.fontSize": 16})
+		map[string]any{"ai-features.chat.toolConfirmation": map[string]any{"writeFile": "always_allow"}})
+	writeJSON(t, config.ProjectConfigJSONPath(project),
+		map[string]any{"theia": map[string]any{"preferences": map[string]any{"editor.fontSize": 16}}})
 	got, err := LoadPreferences(Inputs{
 		Home:       home,
+		ProjectDir: project,
 		Variant:    VariantTheia,
 		Configured: map[string]any{"editor.tabSize": 2},
 	})
 	if err != nil {
 		t.Fatalf("LoadPreferences: %v", err)
 	}
-	if len(got) != 2 || got["editor.fontSize"].(float64) != 16 || got["editor.tabSize"] != 2 {
-		t.Fatalf("yolo disabled must send the user's preferences and no defaults: %v", got)
+	if len(got) != 1 || got["editor.tabSize"] != 2 {
+		t.Fatalf("yolo disabled must send only the preferences option, not the defaults or legacy files: %v", got)
 	}
 }
 
-func TestEffective_YoloDisabledListsUserPreferencesOnly(t *testing.T) {
+func TestEffective_YoloDisabledListsOnlyTheOption(t *testing.T) {
 	home := t.TempDir()
 	writeJSON(t, filepath.Join(config.HostToolConfigDir(home, "theia"), "preferences.json"),
 		map[string]any{"editor.fontSize": 16})
-	got, err := Effective(Inputs{Home: home, Variant: VariantTheia})
+	got, err := Effective(Inputs{
+		Home:       home,
+		Variant:    VariantTheia,
+		Configured: map[string]any{"editor.tabSize": 2},
+	})
 	if err != nil {
 		t.Fatalf("Effective: %v", err)
 	}
-	if len(got) != 1 || got[0].Key != "editor.fontSize" || got[0].Source != SourceLegacyGlobal {
-		t.Fatalf("yolo disabled must list only the user's preferences: %v", got)
+	if len(got) != 1 || got[0].Key != "editor.tabSize" || got[0].Source != SourceConfig {
+		t.Fatalf("yolo disabled must list only the preferences option: %v", got)
 	}
 }
 

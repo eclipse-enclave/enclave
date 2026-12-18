@@ -234,14 +234,17 @@ it. Set it per variant:
   see [IDE preferences](../extensions/tools/theia/README.md#ide-preferences).
 - `enclave theia <container>` and `enclave theia-next <container>` use the
   preferences of the variant they open, whatever tool the container runs.
-- `enclave config --tool theia` shows the preferences the IDE receives,
-  defaults and deprecated files included.
+- `enclave config --tool theia` shows the option in the table and lists the
+  preferences the IDE receives below it, each with the layer that set it.
 
-Deprecated locations still apply, below the option and above the defaults,
-and log a warning: `tools/<variant>/preferences.json` in the config root
-(Theia Next reads the `theia` file while its own does not exist, and never
-both), then `{"theia":{"preferences":{...}}}` in the project `config.json` for
-both variants. Move their keys into `preferences`.
+Deprecated locations still apply in yolo sessions only, as before, below the
+option and above the defaults, and log a warning:
+`tools/<variant>/preferences.json` in the config root (Theia Next reads the
+`theia` file while its own does not exist, and never both), then
+`{"theia":{"preferences":{...}}}` in the project `config.json` for both
+variants. Move the file's keys to `tool_overrides.<variant>.preferences` and
+the project key's to a top-level `preferences`, which also applies to both
+variants.
 
 ## List options
 

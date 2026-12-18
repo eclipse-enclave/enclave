@@ -99,12 +99,6 @@ func jsonMapEntries(values map[string]any) []string {
 	return entries
 }
 
-// FormatPreferences renders a preferences map the way `enclave config` shows
-// JSON maps: sorted key=<json> entries.
-func FormatPreferences(values map[string]any) string {
-	return formatSlice(jsonMapEntries(values))
-}
-
 func optBoolPtr(v any, name string) *bool {
 	f := optField(v, name)
 	if f.IsNil() {

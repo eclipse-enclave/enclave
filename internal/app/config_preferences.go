@@ -8,7 +8,11 @@
 package app
 
 import (
+	"encoding/json"
+	"fmt"
+	"os"
 	"strings"
+	"text/tabwriter"
 
 	"enclave/internal/config"
 	"enclave/internal/model"
@@ -18,12 +22,14 @@ import (
 const preferencesOption = "preferences"
 
 // ideSessionPreferences is what an IDE launch of the selected tool sends:
-// built-in defaults (yolo sessions only), the legacy preference files, and the
+// built-in defaults and legacy preference files (yolo sessions only) and the
 // preferences option, with null removals applied.
 type ideSessionPreferences struct {
-	values   map[string]any
-	warnings []theia.LegacyFileWarning
-	err      error
+	variant   theia.Variant
+	values    map[string]any
+	effective []theia.EffectivePref
+	warnings  []theia.LegacyFileWarning
+	err       error
 }
 
 // resolveIDESessionPreferences returns the preferences an IDE launch of the
@@ -41,33 +47,49 @@ func resolveIDESessionPreferences(profile *model.Profile, opts model.Options, pr
 		return ideSessionPreferences{err: err}, true
 	}
 	yolo, _ := resolveYolo(*profile, opts)
-	values, err := theia.LoadPreferences(theia.Inputs{
+	effective, err := theia.Effective(theia.Inputs{
 		Home:       home,
 		ProjectDir: projectDir,
 		Variant:    variant,
 		Configured: opts.Preferences,
 		Yolo:       yolo,
 	})
-	return ideSessionPreferences{
-		values:   values,
-		warnings: theia.LegacyFileWarnings(home, projectDir, variant),
-		err:      err,
-	}, true
-}
-
-// withEffectivePreferences shows what an IDE launch sends in the preferences
-// row, instead of the raw option, which keeps null removals and omits the
-// defaults and legacy files.
-func withEffectivePreferences(rows []configRow, prefs ideSessionPreferences, isIDE bool) []configRow {
-	if !isIDE || prefs.err != nil {
-		return rows
+	prefs := ideSessionPreferences{
+		variant:   variant,
+		effective: effective,
+		warnings:  theia.LegacyFileWarnings(home, projectDir, variant),
+		err:       err,
 	}
-	for i := range rows {
-		if rows[i].Name == preferencesOption {
-			rows[i].Effective = config.FormatPreferences(prefs.values)
+	if err == nil {
+		prefs.values = make(map[string]any, len(effective))
+		for _, pref := range effective {
+			prefs.values[pref.Key] = pref.Value
 		}
 	}
-	return rows
+	return prefs, true
+}
+
+// renderIDESessionPreferences lists what an IDE launch sends, one key per
+// line with the layer that supplied it. The preferences row of the table
+// shows the raw option instead, like other options.
+func renderIDESessionPreferences(prefs ideSessionPreferences, isIDE bool) {
+	if !isIDE || prefs.err != nil {
+		return
+	}
+	fmt.Printf("\nTheia preferences sent when %s opens (highest wins: config > legacy_project > legacy_global > default):\n", prefs.variant)
+	if len(prefs.effective) == 0 {
+		fmt.Println("  none")
+		return
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	for _, pref := range prefs.effective {
+		encoded, err := json.Marshal(pref.Value)
+		if err != nil {
+			encoded = []byte(fmt.Sprint(pref.Value))
+		}
+		fmt.Fprintf(w, "  %s=%s\t%s\n", pref.Key, encoded, pref.Source)
+	}
+	_ = w.Flush()
 }
 
 // preferencesOptionValue is `options.preferences.value` in `config --json`:

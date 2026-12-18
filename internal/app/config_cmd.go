@@ -59,7 +59,6 @@ func runConfig(input *CommandInput) int {
 	rows := buildConfigRows(rowOpts, input.BaseOptions, input.GlobalDefaults, input.ProjectDefaults, input.ToolDefaults, input.HasToolDefaults, hostConfigDefaults)
 	rows = withRawCLILists(rows, input.CLIOptions, opts.Sources)
 	idePrefs, isIDE := resolveIDESessionPreferences(profile, opts, input.Ctx.ProjectDir)
-	rows = withEffectivePreferences(rows, idePrefs, isIDE)
 	globalPath, globalErr := config.GlobalConfigPath()
 	projectPath := config.ProjectConfigJSONPath(input.Ctx.ProjectDir)
 	globalExists := false
@@ -108,15 +107,15 @@ func runConfig(input *CommandInput) int {
 	}
 	fmt.Println()
 	fmt.Printf("Config sources (highest wins): cli > tool_override > project > global > default\n\n")
-	if view.Mode == "effective" {
+	switch view.Mode {
+	case "effective":
 		renderConfigEffective(rows)
-		return 0
-	}
-	if view.Mode == "source" {
+	case "source":
 		renderConfigSources(rows)
-		return 0
+	default:
+		renderConfigMatrix(rows)
 	}
-	renderConfigMatrix(rows)
+	renderIDESessionPreferences(idePrefs, isIDE)
 	return 0
 }
 

@@ -49,7 +49,8 @@ type Inputs struct {
 	// layers (top level and tool_overrides, global then project). Nil values
 	// are removals.
 	Configured map[string]any
-	// Yolo sends the built-in defaults. User preferences are sent either way.
+	// Yolo sends the built-in defaults and the legacy files. The preferences
+	// option is sent either way.
 	Yolo bool
 }
 
@@ -57,12 +58,13 @@ type Inputs struct {
 // these layers, highest wins:
 //
 //  1. built-in DefaultPreferences, only in yolo sessions
-//  2. legacy global file: ~/.config/enclave/tools/<variant>/preferences.json
-//     (flat map); theia-next falls back to tools/theia/preferences.json when
-//     its own file does not exist
-//  3. legacy project key: {"theia":{"preferences":{...}}} in the project
-//     config.json
-//  4. the preferences option from config (Inputs.Configured)
+//  2. legacy global file, only in yolo sessions:
+//     ~/.config/enclave/tools/<variant>/preferences.json (flat map);
+//     theia-next falls back to tools/theia/preferences.json when its own file
+//     does not exist
+//  3. legacy project key, only in yolo sessions:
+//     {"theia":{"preferences":{...}}} in the project config.json
+//  4. the preferences option from config (Inputs.Configured), in every session
 //
 // A JSON null removes the key, including a built-in default, unless a higher
 // layer sets it again. Both roots honor $XDG_CONFIG_HOME on Linux (ignored on
@@ -110,36 +112,6 @@ func Effective(in Inputs) ([]EffectivePref, error) {
 	return out, nil
 }
 
-// legacyFiles returns the deprecated preference files that set at least one
-// preference for the variant: its global preferences.json (or the theia
-// fallback) and the project config.json when it has a "theia" key.
-func legacyFiles(home, projectDir string, variant Variant) ([]string, error) {
-	var files []string
-	if home != "" {
-		path, err := globalPreferencesSource(home, variant)
-		if err != nil {
-			return nil, err
-		}
-		prefs, err := readPrefsFile(path)
-		if err != nil {
-			return nil, err
-		}
-		if len(prefs) > 0 {
-			files = append(files, path)
-		}
-	}
-	if projectDir != "" {
-		prefs, err := loadProject(projectDir)
-		if err != nil {
-			return nil, err
-		}
-		if len(prefs) > 0 {
-			files = append(files, config.ProjectConfigJSONPath(projectDir))
-		}
-	}
-	return files, nil
-}
-
 // LegacyFileWarning is a deprecation warning for one legacy preference file.
 type LegacyFileWarning struct {
 	Path    string
@@ -147,19 +119,40 @@ type LegacyFileWarning struct {
 }
 
 // LegacyFileWarnings returns one deprecation warning per legacy preference
-// file that sets preferences for the variant. Read errors yield no warning;
-// LoadPreferences reports them.
+// file that sets preferences for the variant: its global preferences.json (or
+// the theia fallback) and the project config.json when it has a "theia" key.
+// Read errors yield no warning; LoadPreferences reports them.
 func LegacyFileWarnings(home, projectDir string, variant Variant) []LegacyFileWarning {
-	files, err := legacyFiles(home, projectDir, variant)
-	if err != nil {
-		return nil
+	var warnings []LegacyFileWarning
+	if home != "" {
+		path, err := globalPreferencesSource(home, variant)
+		if err != nil {
+			return nil
+		}
+		prefs, err := readPrefsFile(path)
+		if err != nil {
+			return nil
+		}
+		if len(prefs) > 0 {
+			message := fmt.Sprintf("Theia preferences in %s are deprecated and apply only in yolo sessions; "+
+				"move them to \"tool_overrides\": {\"%s\": {\"preferences\": {...}}} in config.json",
+				path, variant.orDefault())
+			warnings = append(warnings, LegacyFileWarning{Path: path, Message: message})
+		}
 	}
-	warnings := make([]LegacyFileWarning, 0, len(files))
-	for _, path := range files {
-		warnings = append(warnings, LegacyFileWarning{
-			Path:    path,
-			Message: fmt.Sprintf("Theia preferences in %s are deprecated; move them to \"tool_overrides\": {\"%s\": {\"preferences\": {...}}} in config.json", path, variant.orDefault()),
-		})
+	if projectDir != "" {
+		prefs, err := loadProject(projectDir)
+		if err != nil {
+			return nil
+		}
+		if len(prefs) > 0 {
+			path := config.ProjectConfigJSONPath(projectDir)
+			// The legacy key applies to both variants, like a top-level
+			// preferences option.
+			message := fmt.Sprintf("Theia preferences under \"theia\" in %s are deprecated and apply only in yolo sessions; "+
+				"move them to a top-level \"preferences\" in the same file", path)
+			warnings = append(warnings, LegacyFileWarning{Path: path, Message: message})
+		}
 	}
 	return warnings
 }
@@ -187,14 +180,16 @@ func mergePreferences(in Inputs) (map[string]any, map[string]PrefSource, error) 
 			source[k] = layer
 		}
 	}
-	if in.Home != "" {
+	// The deprecated files were yolo-only before the preferences option and
+	// may hold always_allow settings written under that rule, so they stay so.
+	if in.Yolo && in.Home != "" {
 		global, err := loadGlobal(in.Home, in.Variant)
 		if err != nil {
 			return nil, nil, fmt.Errorf("load global %s preferences: %w", in.Variant.orDefault(), err)
 		}
 		apply(global, SourceLegacyGlobal)
 	}
-	if in.ProjectDir != "" {
+	if in.Yolo && in.ProjectDir != "" {
 		project, err := loadProject(in.ProjectDir)
 		if err != nil {
 			return nil, nil, fmt.Errorf("load project theia preferences: %w", err)

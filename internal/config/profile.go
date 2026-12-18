@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"path"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 
@@ -276,8 +275,6 @@ func cleanRelativeConfigPath(path string) (string, error) {
 	return cleaned, nil
 }
 
-var callbackPortEnvPattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-
 // validateAndNormalizeCallbackPorts checks sandbox.callbackPorts and fills in
 // the default conflict mode and label.
 func validateAndNormalizeCallbackPorts(profile *model.Profile) error {
@@ -293,7 +290,7 @@ func validateAndNormalizeCallbackPorts(profile *model.Profile) error {
 		seen[p.Port] = true
 		p.PortEnv = strings.TrimSpace(p.PortEnv)
 		if p.PortEnv != "" {
-			if !callbackPortEnvPattern.MatchString(p.PortEnv) {
+			if !isValidEnvKey(p.PortEnv) {
 				return fmt.Errorf("callback_ports[%d]: invalid portEnv %q", i, p.PortEnv)
 			}
 			if strings.HasPrefix(p.PortEnv, model.EnvPrefix) {

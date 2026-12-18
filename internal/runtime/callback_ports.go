@@ -49,7 +49,9 @@ func (r *Runtime) applyCallbackPorts() {
 // false when the port is skipped. A user -p mapping of the exact port is kept
 // as is. Otherwise the declared port is used when it is free on the host; a
 // nextFree entry then tries the following CallbackPortSearchRange ports, which
-// the tool learns through its portEnv.
+// the tool learns through its portEnv. Each candidate takes the port hint lock
+// as automatic OAuth port hints do, so sessions starting at the same time do
+// not pick the same port.
 func (r *Runtime) publishCallbackPort(cfg model.CallbackPortConfig) (string, bool) {
 	declared := strconv.Itoa(cfg.Port)
 	if _, _, exact := util.PortMappingState(r.run.Ports, declared); exact {
@@ -67,16 +69,19 @@ func (r *Runtime) publishCallbackPort(cfg model.CallbackPortConfig) (string, boo
 		if hasHost, hasContainer, _ := util.PortMappingState(r.run.Ports, port); hasHost || hasContainer {
 			continue
 		}
+		release := r.acquirePortHintLock(port)
 		holder, err := hostPortHolder(util.DefaultPortHostIP, port)
 		if err == nil && holder != "" {
 			err = fmt.Errorf("host port %s is already in use on %s", port, holder)
 		}
 		if err != nil {
+			release()
 			if candidate == cfg.Port {
 				reason = err.Error()
 			}
 			continue
 		}
+		r.releasePortHintLocks = append(r.releasePortHintLocks, release)
 		r.run.Ports = append(r.run.Ports, port)
 		if candidate == cfg.Port {
 			logx.Infof("Publishing callback port %s for %s", port, cfg.Label)

@@ -704,11 +704,11 @@ func (r *Runtime) applyPortHints(runCtx *model.RunContext) {
 }
 
 // acquirePortHintLock takes the lock that a session holds from finding a
-// hinted port free until its container runs and publishes the port. Sessions
-// that start at the same time would otherwise all find the port free, and all
-// but one would fail in the container engine. The lock is per port and shared
-// by all projects and tools. It is an optimization of a best-effort mapping,
-// so a failure to take it does not stop the start.
+// hinted or callback port free until its container runs and publishes the
+// port. Sessions that start at the same time would otherwise all find the port
+// free, and all but one would fail in the container engine. The lock is per
+// port and shared by all projects and tools. It is an optimization of a
+// best-effort mapping, so a failure to take it does not stop the start.
 func (r *Runtime) acquirePortHintLock(port string) func() {
 	release, err := util.AcquireFileLock(config.HostPortHintLockPath(r.host.Home, port), logWaitingForSessionStart)
 	if err != nil {
@@ -725,7 +725,7 @@ func (r *Runtime) logSkippedPortHint(port string, holder string, state model.Aut
 	if !state.HasAnySession() && !state.HasAnyEnvCredential() {
 		logf = logx.Warnf
 	}
-	logf("Port %s is in use on %s and was not mapped for %s; a browser login that calls back to it cannot complete in this session", port, holder, util.TitleCase(r.profile.Name))
+	logf("Port %s is in use on %s and was not mapped for %s; a browser login that calls back to it cannot complete in this session (`enclave ps` lists sessions that publish ports)", port, holder, util.TitleCase(r.profile.Name))
 }
 
 func (r *Runtime) applyDevcontainerPorts() {

@@ -383,6 +383,10 @@ func runSecretsUnset(input *CommandInput, home string, project model.Project, op
 	// another layer is not this file's to delete.
 	cleared := 0
 	clearFailed := false
+	// Tools whose saved copy in this project could not be removed. The warning
+	// already says how to clear it, and that copy came from this file, so the
+	// follow-up note must not blame another source.
+	failedHere := map[string]bool{}
 	if len(removedValues) > 0 {
 		for _, use := range target.Uses {
 			for _, hash := range envStoreHashes(home, project, use.Tool, input.Secrets.Project) {
@@ -395,6 +399,7 @@ func runSecretsUnset(input *CommandInput, home string, project model.Project, op
 				if err != nil {
 					logx.Warnf("Could not remove the saved copy for %s in project %s: %v; run it once with --reset-auth to clear it", use.Tool, hash, err)
 					clearFailed = true
+					failedHere[use.Tool] = failedHere[use.Tool] || hash == project.Hash
 					continue
 				}
 				if ok {
@@ -417,6 +422,9 @@ func runSecretsUnset(input *CommandInput, home string, project model.Project, op
 		switch row.Source {
 		case "-", "error":
 		case "saved":
+			if failedHere[use.Tool] {
+				continue
+			}
 			notes.add(fmt.Sprintf("still gets %s from a saved copy that did not come from this file; run the tool once with --reset-auth to clear it", row.Variable), use.Tool)
 		default:
 			notes.add(fmt.Sprintf("still gets %s from %s", row.Variable, sourcePhrase(row.Source)), use.Tool)

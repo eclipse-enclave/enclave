@@ -557,8 +557,18 @@ func TestSecretsUnsetFailsWhenSavedCopyStays(t *testing.T) {
 	opts := newToolOptions(input, home, project)
 	opts.cache[[2]string{project.Hash, "claude"}] = testOpts(model.SecretsScopeBoth, true)
 
-	if code := runSecretsUnset(input, home, project, opts, anthropic, target); code != 1 {
+	var code int
+	stdout, stderr := captureOutput(t, func() {
+		code = runSecretsUnset(input, home, project, opts, anthropic, target)
+	})
+	if code != 1 {
 		t.Fatalf("exit code = %d, want 1 while the saved copy remains", code)
+	}
+	if !strings.Contains(stderr, "Could not remove the saved copy") {
+		t.Fatalf("missing warning; stderr = %q", stderr)
+	}
+	if strings.Contains(stdout, "did not come from this file") {
+		t.Fatalf("note blames another source for this file's copy; stdout = %q", stdout)
 	}
 	data, err := os.ReadFile(target.Path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

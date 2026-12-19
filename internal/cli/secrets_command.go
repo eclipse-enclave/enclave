@@ -7,7 +7,11 @@
 
 package cli
 
-import "github.com/spf13/cobra"
+import (
+	"errors"
+
+	"github.com/spf13/cobra"
+)
 
 const (
 	ActionSecretsSet   = "secrets-set"
@@ -44,7 +48,10 @@ func secretsMutationCommand(use string, short string, action string, res *Result
 		Use:   use,
 		Short: short,
 		Args:  cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("tool") && req.Tool == "" {
+				return errors.New("empty --tool; pass a tool name, or leave the flag out for the file every tool reads")
+			}
 			req.Key = args[0]
 			res.Action = action
 			res.Secrets = req

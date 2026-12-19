@@ -382,6 +382,7 @@ func runSecretsUnset(input *CommandInput, home string, project model.Project, op
 	// copies of the removed value go: a saved key that came from the shell or
 	// another layer is not this file's to delete.
 	cleared := 0
+	clearFailed := false
 	if len(removedValues) > 0 {
 		for _, use := range target.Uses {
 			for _, hash := range envStoreHashes(home, project, use.Tool, input.Secrets.Project) {
@@ -393,6 +394,7 @@ func runSecretsUnset(input *CommandInput, home string, project model.Project, op
 				ok, err := removeFromEnvStore(home, use.Tool, hash, use.EnvVars, removedValues, stillProvided)
 				if err != nil {
 					logx.Warnf("Could not remove the saved copy for %s in project %s: %v; run it once with --reset-auth to clear it", use.Tool, hash, err)
+					clearFailed = true
 					continue
 				}
 				if ok {
@@ -421,6 +423,11 @@ func runSecretsUnset(input *CommandInput, home string, project model.Project, op
 		}
 	}
 	notes.each(logx.Infof)
+	// The key is already gone from the file, so a rerun would not retry the
+	// saved copies; only the exit code tells a script they are still there.
+	if clearFailed {
+		return 1
+	}
 	return 0
 }
 

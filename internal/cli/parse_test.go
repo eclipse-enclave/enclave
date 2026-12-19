@@ -2039,7 +2039,13 @@ func TestParseSecretsCommands(t *testing.T) {
 			}
 		})
 	}
-	for _, args := range [][]string{{"secrets", "set"}, {"secrets", "set", "a", "b"}, {"secrets", "list", "a", "b"}} {
+	for _, args := range [][]string{
+		{"secrets", "set"},
+		{"secrets", "set", "a", "b"},
+		{"secrets", "list", "a", "b"},
+		{"secrets", "set", "openai", "--tool", ""},
+		{"secrets", "unset", "openai", "--tool="},
+	} {
 		if _, err := Parse(args, config.DefaultOptions()); err == nil {
 			t.Fatalf("%v: expected an error", args)
 		}

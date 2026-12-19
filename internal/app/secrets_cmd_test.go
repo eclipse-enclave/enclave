@@ -8,6 +8,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -518,3 +519,52 @@ func testOpts(scope string, persist bool) model.Options {
 }
 
 func neverProvided() bool { return false }
+
+func TestSecretsUnsetFailsWhenSavedCopyStays(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores directory permissions")
+	}
+	home := t.TempDir()
+	project := model.Project{Hash: "abc123"}
+	anthropic, err := apikeys.Find(builtinKeys(t), "anthropic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := &cli.SecretsRequest{Key: "anthropic", Tool: "claude", Project: true}
+	target, err := resolveSecretsTarget(home, project, anthropic, req, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(target.Path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target.Path, []byte("ANTHROPIC_API_KEY=sk-ant-old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store := config.HostStoreEnvDir(home, "claude", project.Hash)
+	if err := os.MkdirAll(store, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store, "env"), []byte("ANTHROPIC_API_KEY=sk-ant-old\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(store, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(store, 0o700) })
+
+	input := &CommandInput{Action: cli.ActionSecretsUnset, Secrets: req}
+	opts := newToolOptions(input, home, project)
+	opts.cache[[2]string{project.Hash, "claude"}] = testOpts(model.SecretsScopeBoth, true)
+
+	if code := runSecretsUnset(input, home, project, opts, anthropic, target); code != 1 {
+		t.Fatalf("exit code = %d, want 1 while the saved copy remains", code)
+	}
+	data, err := os.ReadFile(target.Path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), "ANTHROPIC_API_KEY") {
+		t.Fatalf("secrets file still holds the key: %q", data)
+	}
+}

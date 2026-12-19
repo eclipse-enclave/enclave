@@ -195,7 +195,7 @@ func (m authManager) injectDeclaredSecrets(hooks auth.Hooks, authCtx auth.Contex
 		if secretReleaseEnabled && secret.ReleaseHTTP != nil {
 			if prefix := secret.ReleaseHTTP.RequiredValuePrefix; !strings.HasPrefix(secretValue, prefix) {
 				source, recovery := secretSource, ""
-				if secretSource == "persisted" {
+				if secretSource == auth.SecretSourcePersisted {
 					source = "persisted env store"
 					recovery = "; use --reset-auth to clear saved auth files and persisted credentials, then inject a supported credential"
 				}
@@ -320,10 +320,10 @@ func (m authManager) injectPassEnv(env *[]string, persistedEnv map[string]string
 		keyValue := os.Getenv(keyVar)
 		keySource := ""
 		if keyValue != "" {
-			keySource = "env"
+			keySource = auth.SecretSourceEnv
 		} else if value, ok := persistedEnv[keyVar]; ok {
 			keyValue = value
-			keySource = "persisted"
+			keySource = auth.SecretSourcePersisted
 		}
 		if keyValue == "" {
 			logx.Warnf("No value found for passed env key %s.", keyVar)
@@ -362,7 +362,7 @@ func (m authManager) persistEnvToStore(stores storeSet, persistedEnv map[string]
 
 // envStoreKey identifies the persisted-env store for this tool + project.
 func (m authManager) envStoreKey() backend.StoreKey {
-	return envStoreKey(m.profile.Name, m.project.Hash)
+	return backend.EnvStoreKey(m.profile.Name, m.project.Hash)
 }
 
 func (m authManager) storage() backend.StoreManager {

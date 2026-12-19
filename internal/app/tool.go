@@ -82,19 +82,15 @@ func hostAgentTools() []string {
 		logx.Debugf("tool question: resolve paths: %v", err)
 		return nil
 	}
-	names, err := config.ListProfiles(paths)
+	profiles, names, failed, err := config.LoadAllProfiles(paths)
 	if err != nil {
 		logx.Debugf("tool question: list profiles: %v", err)
 		return nil
 	}
-	profiles := make([]model.Profile, 0, len(names))
 	for _, name := range names {
-		profile, err := config.LoadProfile(paths, name)
-		if err != nil {
+		if err, ok := failed[name]; ok {
 			logx.Debugf("tool question: load profile %s: %v", name, err)
-			continue
 		}
-		profiles = append(profiles, profile)
 	}
 	return agentToolNames(profiles)
 }

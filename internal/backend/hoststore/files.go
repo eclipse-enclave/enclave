@@ -79,8 +79,17 @@ func (r *Files) RemoveAll(name string) error {
 		if err != nil {
 			return err
 		}
+		// OpenRoot follows a link that stays inside r, so a directory
+		// replaced by such a link after the Lstat would be emptied instead.
+		opened, err := child.Stat(".")
+		if err == nil && !os.SameFile(info, opened) {
+			err = fmt.Errorf("directory changed while removing it: %s", name)
+		}
+		var entries []os.DirEntry
 		nested := &Files{Root: child, name: filepath.Join(r.name, name)}
-		entries, err := nested.ReadDir(".")
+		if err == nil {
+			entries, err = nested.ReadDir(".")
+		}
 		if err == nil {
 			for _, entry := range entries {
 				if err = nested.RemoveAll(entry.Name()); err != nil {

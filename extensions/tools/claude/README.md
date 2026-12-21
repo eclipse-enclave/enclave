@@ -26,6 +26,9 @@ key) so Claude Code does not show its interactive "Detected a custom API key"
 prompt. This is seeded on every run so it also works under `--ephemeral`, where
 `~/.claude.json` is not persisted.
 
+Enclave does not keep API keys in Claude's config files; see
+[Claude API keys](../../../docs/auth.md#claude-api-keys).
+
 ## Auth Files
 
 Credential files mounted from the host `~/.claude` directory:

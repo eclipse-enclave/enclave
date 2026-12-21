@@ -58,6 +58,9 @@ type Request struct {
 
 	// ProtectedFiles are host paths whose exposed bind aliases must stay read-only.
 	ProtectedFiles []string
+	// MustNotCreate are missing host paths that no writable bind alias may let
+	// the session create, each with a description of what refers to it.
+	MustNotCreate map[string]string
 
 	Network NetworkPolicy
 	Ports   []PortMapping

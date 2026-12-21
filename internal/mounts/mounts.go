@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"enclave/internal/backend"
@@ -181,9 +182,32 @@ func ApplyProjectMountMode(mount *backend.Mount, projectMount string) {
 	mount.ReadOnly = true
 }
 
-// ProtectFiles overlays existing files read-only at every exposed bind-mount
-// alias. It never mounts an otherwise inaccessible host file or creates files.
+// ProtectFiles overlays existing files and directories read-only at every
+// exposed bind-mount alias. It never mounts an otherwise inaccessible host path
+// or creates anything.
 func ProtectFiles(existing []backend.Mount, paths []string) ([]backend.Mount, error) {
+	var dirs, files []string
+	for _, path := range paths {
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			dirs = append(dirs, path)
+		} else {
+			files = append(files, path)
+		}
+	}
+	// A parent anchor is a writable bind, so it must never land inside a
+	// protected directory: apply directories first, outermost first, and let
+	// each later pass see them as read-only mounts.
+	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) < len(dirs[j]) })
+	for _, dir := range dirs {
+		var err error
+		if existing, err = protectPaths(existing, []string{dir}); err != nil {
+			return nil, err
+		}
+	}
+	return protectPaths(existing, files)
+}
+
+func protectPaths(existing []backend.Mount, paths []string) ([]backend.Mount, error) {
 	result := append([]backend.Mount(nil), existing...)
 	sources := make([]string, len(existing))
 	for i, mount := range existing {
@@ -219,8 +243,8 @@ func ProtectFiles(existing []backend.Mount, paths []string) ([]backend.Mount, er
 		if err != nil {
 			return nil, fmt.Errorf("protect config file %s: %w", path, err)
 		}
-		if !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("protect config file %s: not a regular file", path)
+		if !info.Mode().IsRegular() && !info.IsDir() {
+			return nil, fmt.Errorf("protect config file %s: not a regular file or directory", path)
 		}
 		for i, source := range sources {
 			if source == "" || !util.PathWithin(source, realPath) {
@@ -268,6 +292,73 @@ func ProtectFiles(existing []backend.Mount, paths []string) ([]backend.Mount, er
 		}
 	}
 	return result, nil
+}
+
+// Creatable reports whether a writable bind mount lets the session decide what
+// the host path resolves to: the path, or a directory on the way to it, is
+// missing or is a symlink inside such a mount. No mount can pin either.
+// Symlinks the session cannot replace, such as those above every mount, are
+// followed.
+func Creatable(existing []backend.Mount, path string) bool {
+	path = filepath.Clean(path)
+	for end := 1; end <= len(path); end++ {
+		if end < len(path) && path[end] != filepath.Separator {
+			continue
+		}
+		prefix := path[:end]
+		info, err := os.Lstat(prefix)
+		if err == nil && info.Mode()&os.ModeSymlink == 0 {
+			continue
+		}
+		parent, resolveErr := filepath.EvalSymlinks(filepath.Dir(prefix))
+		if resolveErr == nil && writableAlias(existing, filepath.Join(parent, filepath.Base(prefix))) {
+			return true
+		}
+		if err != nil {
+			return false
+		}
+	}
+	return false
+}
+
+// writableAlias reports whether a writable bind mount exposes the resolved
+// host path without a more specific mount hiding it.
+func writableAlias(existing []backend.Mount, path string) bool {
+	for _, mount := range existing {
+		source, err := filepath.EvalSymlinks(mount.Source)
+		if mount.Type != backend.MountTypeBind || mount.ReadOnly || err != nil || !util.PathWithin(source, path) {
+			continue
+		}
+		rel, err := filepath.Rel(source, path)
+		if err != nil {
+			continue
+		}
+		target := filepath.Join(mount.ContainerPath, rel)
+		hidden := false
+		for _, other := range existing {
+			hidden = hidden || (len(other.ContainerPath) > len(mount.ContainerPath) && util.PathWithin(other.ContainerPath, target))
+		}
+		if !hidden {
+			return true
+		}
+	}
+	return false
+}
+
+// RefuseCreatable fails when the session could create one of the host paths.
+// Each path maps to a description of what refers to it.
+func RefuseCreatable(existing []backend.Mount, referrers map[string]string) error {
+	paths := make([]string, 0, len(referrers))
+	for path := range referrers {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		if Creatable(existing, path) {
+			return fmt.Errorf("%s is missing or reached through a symlink, but %s names it and the session could put its own content there; make it a regular file or directory on the host, or remove the reference", path, referrers[path])
+		}
+	}
+	return nil
 }
 
 // AddWorktree mounts the gitdir and commondir a linked worktree's .git file

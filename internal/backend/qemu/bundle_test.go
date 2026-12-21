@@ -71,6 +71,40 @@ func TestBuildRuntimeMountsOrdersConfigAnchorsBeforeNestedMounts(t *testing.T) {
 	}
 }
 
+func TestBuildRuntimeMountsKeepsProtectedGitHooksReadOnly(t *testing.T) {
+	project := t.TempDir()
+	hooks := filepath.Join(project, ".git", "modules", "sub", "hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	protected, err := mounts.ProtectFiles([]backend.Mount{
+		{Type: backend.MountTypeBind, Source: project, ContainerPath: "/workspace"},
+	}, []string{hooks})
+	if err != nil {
+		t.Fatal(err)
+	}
+	be := New(Options{})
+	got, err := be.buildRuntimeMounts(backend.Request{Mounts: protected}, t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := ""
+	for _, mount := range got {
+		if strings.HasPrefix(mount.Target, "/workspace") {
+			if !strings.HasPrefix(mount.Target, last) {
+				t.Fatalf("parents must precede the protected directory: %+v", got)
+			}
+			last = mount.Target
+			if mount.ReadOnly != (mount.Target == "/workspace/.git/modules/sub/hooks") {
+				t.Fatalf("only the hooks directory is read-only: %+v", mount)
+			}
+		}
+	}
+	if last != "/workspace/.git/modules/sub/hooks" {
+		t.Fatalf("hooks directory is not mounted last: %+v", got)
+	}
+}
+
 func TestBuildRuntimeMountsPropagatesStoreCacheMmap(t *testing.T) {
 	be := New(Options{Host: model.Host{Home: t.TempDir()}})
 	projectDir := t.TempDir()

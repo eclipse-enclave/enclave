@@ -13,6 +13,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -66,15 +67,115 @@ func TestPrepareRunProtectsGitConfigFromRunArgAliases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, target := range []string{"/alias/.gitconfig", "/direct", "/workspace/.gitconfig"} {
-		found := false
-		for _, mount := range spec.hostConfig.Mounts {
-			if mount.Target == target && mount.ReadOnly && mount.Source == configPath {
-				found = true
+	for _, binds := range bindMountForms(t, spec.hostConfig) {
+		for _, target := range []string{"/alias/.gitconfig", "/direct", "/workspace/.gitconfig"} {
+			found := false
+			for _, mount := range binds {
+				if mount.Target == target && mount.ReadOnly && mount.Source == configPath {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("missing protected alias %s: %+v", target, binds)
 			}
 		}
-		if !found {
-			t.Errorf("missing protected alias %s: %+v", target, spec.hostConfig.Mounts)
+	}
+}
+
+func TestPrepareRunProtectsGitHooksFromRunArgAliases(t *testing.T) {
+	project := t.TempDir()
+	hooks := filepath.Join(project, ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b := newDevcontainerBackend(project, "--volume", project+":/alias", "--volume", hooks+":/direct")
+	req := backend.Request{
+		Image:          "test",
+		Session:        prepareRunSession(t),
+		ProtectedFiles: []string{hooks},
+		Network:        backend.NetworkPolicy{Mode: backend.NetworkModeUnrestricted},
+		Mounts:         []backend.Mount{{Type: backend.MountTypeBind, Source: hooks, ContainerPath: "/workspace/.git/hooks", ReadOnly: true}},
+	}
+	spec, err := b.prepareRun(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, binds := range bindMountForms(t, spec.hostConfig) {
+		for _, target := range []string{"/alias/.git/hooks", "/direct", "/workspace/.git/hooks"} {
+			found := false
+			for _, mount := range binds {
+				if mount.Target == target && mount.ReadOnly && mount.Source == hooks {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("missing protected alias %s: %+v", target, binds)
+			}
+		}
+	}
+
+	// The runtime saw no writable mount for this path; the runArgs add one.
+	missing := filepath.Join(project, ".git", "missing.inc")
+	req.MustNotCreate = map[string]string{missing: "include.path in " + filepath.Join(project, ".git", "config")}
+	req.Session = prepareRunSession(t)
+	if _, err := b.prepareRun(context.Background(), req); err == nil || !strings.Contains(err.Error(), missing) || !strings.Contains(err.Error(), "include.path") {
+		t.Fatalf("a runArgs alias that lets the session create a missing include must refuse the start: %v", err)
+	}
+}
+
+// A session started without a terminal gets the same mounts, read-only Git
+// paths and their runArgs aliases included, as one started with a terminal.
+func TestRunMountsDoNotDependOnTerminal(t *testing.T) {
+	project := t.TempDir()
+	hooks := filepath.Join(project, ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b := newDevcontainerBackend(project, "--volume", project+":/alias")
+	mountArgs := func(tty bool) []string {
+		t.Helper()
+		log := stubCLI(t, "docker", "exit 0\n")
+		req := backend.Request{
+			Image:          "test",
+			Session:        prepareRunSession(t),
+			ProtectedFiles: []string{hooks},
+			Network:        backend.NetworkPolicy{Mode: backend.NetworkModeUnrestricted},
+			Mounts:         []backend.Mount{{Type: backend.MountTypeBind, Source: hooks, ContainerPath: "/workspace/.git/hooks", ReadOnly: true}},
+		}
+		if _, err := b.Run(context.Background(), req, backend.AttachIO{TTY: tty}); err != nil {
+			t.Fatalf("Run(tty=%v) = %v", tty, err)
+		}
+		var run []string
+		for _, call := range stubCalls(t, log) {
+			if strings.HasPrefix(call, "run ") {
+				run = strings.Fields(call)
+			}
+		}
+		if run == nil {
+			t.Fatalf("Run(tty=%v) made no run call", tty)
+		}
+		if slices.Contains(run, "--tty") != tty {
+			t.Fatalf("Run(tty=%v) call = %q", tty, run)
+		}
+		var mounts []string
+		for i := 0; i+1 < len(run); i++ {
+			if run[i] == "--mount" || run[i] == "--volume" {
+				mounts = append(mounts, run[i]+" "+run[i+1])
+			}
+		}
+		return mounts
+	}
+	withTerminal := mountArgs(true)
+	withoutTerminal := mountArgs(false)
+	if !slices.Equal(withTerminal, withoutTerminal) {
+		t.Fatalf("mounts differ:\nwith terminal    %q\nwithout terminal %q", withTerminal, withoutTerminal)
+	}
+	// The host decides the form: --mount, or --volume with SELinux enforcing.
+	for _, target := range []string{"/workspace/.git/hooks", "/alias/.git/hooks"} {
+		mount := "--mount type=bind,source=" + hooks + ",target=" + target + ",readonly"
+		volume := "--volume " + hooks + ":" + target + ":ro,z"
+		if !slices.Contains(withoutTerminal, mount) && !slices.Contains(withoutTerminal, volume) {
+			t.Errorf("missing %q or %q in %q", mount, volume, withoutTerminal)
 		}
 	}
 }
@@ -95,11 +196,66 @@ func TestPrepareRunDoesNotProtectUnrelatedReadOnlyFileAliases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, mount := range spec.hostConfig.Mounts {
-		if mount.Target == "/alias/preferences" || (mount.Target == "/direct" && mount.ReadOnly) {
-			t.Errorf("unrelated read-only file propagated to writable alias: %+v", mount)
+	for _, binds := range bindMountForms(t, spec.hostConfig) {
+		direct := false
+		for _, mount := range binds {
+			if mount.Target == "/alias/preferences" || (mount.Target == "/direct" && mount.ReadOnly) {
+				t.Errorf("unrelated read-only file propagated to writable alias: %+v", mount)
+			}
+			direct = direct || mount.Target == "/direct"
+		}
+		if !direct {
+			t.Errorf("the /direct volume is missing: %+v", binds)
 		}
 	}
+}
+
+// bindMountForms returns the bind mounts of hostConfig as this host passes
+// them, and as an SELinux-enforcing host passes them, where they become Binds
+// strings ("source:target:z" or "source:target:ro,z").
+func bindMountForms(t *testing.T, hostConfig *dockercmd.HostConfig) [][]dockercmd.Mount {
+	t.Helper()
+	selinux := *hostConfig
+	selinux.Mounts = slices.Clone(hostConfig.Mounts)
+	selinux.Binds = slices.Clone(hostConfig.Binds)
+	if err := applySELinuxMounts(&selinux, true); err != nil {
+		t.Fatal(err)
+	}
+	if len(selinux.Binds) == 0 {
+		t.Fatal("no Binds with SELinux enforcing")
+	}
+	return [][]dockercmd.Mount{bindMounts(t, hostConfig), bindMounts(t, &selinux)}
+}
+
+func bindMounts(t *testing.T, hostConfig *dockercmd.HostConfig) []dockercmd.Mount {
+	t.Helper()
+	var mounts []dockercmd.Mount
+	for _, mount := range hostConfig.Mounts {
+		if mount.Type == dockercmd.MountTypeBind {
+			mounts = append(mounts, mount)
+		}
+	}
+	for _, bind := range hostConfig.Binds {
+		rest, opts, _ := cutLast(bind, ":")
+		source, target, ok := cutLast(rest, ":")
+		if !ok {
+			t.Fatalf("bind %q has no target", bind)
+		}
+		mounts = append(mounts, dockercmd.Mount{
+			Type:     dockercmd.MountTypeBind,
+			Source:   source,
+			Target:   target,
+			ReadOnly: slices.Contains(strings.Split(opts, ","), "ro"),
+		})
+	}
+	return mounts
+}
+
+func cutLast(s, sep string) (before, after string, found bool) {
+	if i := strings.LastIndex(s, sep); i >= 0 {
+		return s[:i], s[i+len(sep):], true
+	}
+	return s, "", false
 }
 
 func TestDockerConfigBindMountsStoresFromExactStoreDirs(t *testing.T) {

@@ -37,10 +37,11 @@ not a hardened container-escape boundary.
   hash, so neither the repository nor a session can write it. It may set any
   option except the [global-only](../configuration.md#global-only) ones, so it
   cannot change binary updates or re-enable a command the user disabled.
-- Existing Git config files are read-only, but the rest of the Git metadata is
-  writable: an agent can still install hooks or redirect Git to an unprotected
-  config, affecting later Git commands on the host. Use
-  `--project-mount readonly` when metadata must not change; see
+- Existing Git config files and hooks directories are read-only, also for
+  submodules, but the rest of the Git metadata is writable: an agent can
+  still redirect Git to an unprotected config, affecting later Git commands
+  on the host. Use `--project-mount readonly` when metadata must not change,
+  and `--worktree-metadata readonly` for linked worktrees; see
   [Git](../git.md).
 
 ## Host images

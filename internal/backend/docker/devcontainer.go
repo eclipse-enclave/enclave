@@ -266,10 +266,13 @@ func dockerMount(m backend.Mount) dockercmd.Mount {
 }
 
 // runArgs can add writable aliases after runtime config-file protection.
-func protectFileAliases(hostConfig *dockercmd.HostConfig, paths []string) error {
+func protectFileAliases(hostConfig *dockercmd.HostConfig, paths []string, mustNotCreate map[string]string) error {
 	neutral := make([]backend.Mount, 0, len(hostConfig.Mounts))
 	for _, mount := range hostConfig.Mounts {
 		neutral = append(neutral, backend.Mount{Type: backend.MountType(mount.Type), Source: mount.Source, ContainerPath: mount.Target, ReadOnly: mount.ReadOnly, CreateSourceDir: mount.CreateSourceDir})
+	}
+	if err := mounts.RefuseCreatable(neutral, mustNotCreate); err != nil {
+		return err
 	}
 	protected, err := mounts.ProtectFiles(neutral, paths)
 	if err != nil {

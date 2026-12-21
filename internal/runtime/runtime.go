@@ -86,6 +86,7 @@ type ExecutionContext struct {
 	ContainerName  string
 	Mounts         []backend.Mount
 	ProtectedFiles []string
+	MustNotCreate  map[string]string
 	Stores         []backend.PersistentStore
 	Env            []string
 	Network        backend.NetworkPolicy
@@ -98,6 +99,7 @@ type ExecutionContext struct {
 
 type mountAccumulator struct {
 	protectedFiles []string
+	mustNotCreate  map[string]string
 	mounts         []backend.Mount
 	stores         []backend.PersistentStore
 	env            []string
@@ -317,6 +319,7 @@ func (r *Runtime) prepareExecution() (*ExecutionContext, error) {
 		ContainerName:  containerName,
 		Mounts:         mountArgs.Mounts(),
 		ProtectedFiles: append([]string(nil), mountArgs.protectedFiles...),
+		MustNotCreate:  mountArgs.mustNotCreate,
 		Stores:         mountArgs.Stores(),
 		Env:            env,
 		Network:        networkResult.Network,
@@ -946,6 +949,7 @@ func (r *Runtime) backendRequest(ctx *ExecutionContext, detached bool, interacti
 		User:            user,
 		Mounts:          append([]backend.Mount(nil), ctx.Mounts...),
 		ProtectedFiles:  append([]string(nil), ctx.ProtectedFiles...),
+		MustNotCreate:   ctx.MustNotCreate,
 		Stores:          append([]backend.PersistentStore(nil), ctx.Stores...),
 		Network:         ctx.Network,
 		Ports:           append([]backend.PortMapping(nil), ctx.Ports...),

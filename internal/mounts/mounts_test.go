@@ -69,6 +69,113 @@ func TestProtectFilesMountAliases(t *testing.T) {
 	}
 }
 
+func TestProtectFilesDirectory(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hooks := filepath.Join(root, ".git", "hooks")
+	nested := filepath.Join(hooks, "lib", "config")
+	if err := os.MkdirAll(filepath.Dir(nested), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(nested, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	existing := []backend.Mount{
+		{Type: backend.MountTypeBind, Source: root, ContainerPath: "/workspace"},
+		{Type: backend.MountTypeBind, Source: hooks, ContainerPath: "/direct"},
+		{Type: backend.MountTypeBind, Source: root, ContainerPath: "/hidden"},
+		{Type: backend.MountTypeVolume, Source: "unrelated", ContainerPath: "/hidden/.git"},
+	}
+	// The file inside the directory comes first: its parent anchors are
+	// writable binds and must not reopen the protected directory.
+	got, err := ProtectFiles(existing, []string{nested, hooks, filepath.Join(t.TempDir())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{"/workspace/.git/hooks": true, "/direct": true}
+	for _, mount := range got {
+		for target := range map[string]bool{"/workspace/.git/hooks": true, "/direct": true, "/hidden/.git/hooks": true} {
+			if !mount.ReadOnly && mount.Type == backend.MountTypeBind && (mount.ContainerPath == target || strings.HasPrefix(mount.ContainerPath, target+"/")) {
+				t.Errorf("writable mount inside a protected directory: %+v", mount)
+			}
+		}
+		if mount.Source == hooks {
+			if !want[mount.ContainerPath] || !mount.ReadOnly {
+				t.Fatalf("unexpected hooks mount: %+v", mount)
+			}
+			delete(want, mount.ContainerPath)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing protected aliases %v in %+v", want, got)
+	}
+	if existing[1].ReadOnly {
+		t.Error("mutated caller's input mounts")
+	}
+	again, err := ProtectFiles(got, []string{nested, hooks})
+	if err != nil || !reflect.DeepEqual(again, got) {
+		t.Fatalf("protection must be idempotent: %v\n%+v", err, again)
+	}
+}
+
+func TestRefuseCreatable(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(root, filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	// A symlink above every mount, like /tmp on macOS, is not the session's.
+	outer := t.TempDir()
+	if err := os.Symlink(root, filepath.Join(outer, "host-link")); err != nil {
+		t.Fatal(err)
+	}
+	viaHostLink := filepath.Join(outer, "host-link")
+	bind := func(source, target string, readOnly bool) backend.Mount {
+		return backend.Mount{Type: backend.MountTypeBind, Source: source, ContainerPath: target, ReadOnly: readOnly}
+	}
+	missing := filepath.Join(root, ".git", "new", "include")
+	for name, tc := range map[string]struct {
+		mounts    []backend.Mount
+		path      string
+		creatable bool
+	}{
+		"writable project":        {[]backend.Mount{bind(root, "/workspace", false)}, missing, true},
+		"through a symlink":       {[]backend.Mount{bind(root, "/workspace", false)}, filepath.Join(root, "link", ".git", "new", "include"), true},
+		"existing behind a link":  {[]backend.Mount{bind(root, "/workspace", false)}, filepath.Join(root, "link", ".git"), true},
+		"link in read-only mount": {[]backend.Mount{bind(root, "/workspace", true)}, filepath.Join(root, "link", ".git"), false},
+		"existing via host link":  {[]backend.Mount{bind(root, "/workspace", false)}, filepath.Join(viaHostLink, ".git"), false},
+		"missing via host link":   {[]backend.Mount{bind(viaHostLink, "/workspace", false)}, filepath.Join(viaHostLink, ".git", "new", "include"), true},
+		"read-only project":       {[]backend.Mount{bind(root, "/workspace", true)}, missing, false},
+		"not mounted":             {[]backend.Mount{bind(filepath.Join(root, "link"), "/workspace", true)}, filepath.Join(t.TempDir(), "include"), false},
+		"existing path":           {[]backend.Mount{bind(root, "/workspace", false)}, filepath.Join(root, ".git"), false},
+		"replaceable symlink":     {[]backend.Mount{bind(root, "/workspace", false)}, filepath.Join(root, "link"), true},
+		"read-only symlink":       {[]backend.Mount{bind(root, "/workspace", true)}, filepath.Join(root, "link"), false},
+		"hidden by read-only git": {[]backend.Mount{bind(root, "/workspace", false), bind(filepath.Join(root, ".git"), "/workspace/.git", true)}, missing, false},
+		"writable alias of git":   {[]backend.Mount{bind(root, "/workspace", true), bind(filepath.Join(root, ".git"), "/metadata", false)}, missing, true},
+		"hidden by a volume":      {[]backend.Mount{bind(root, "/workspace", false), {Type: backend.MountTypeVolume, Source: "v", ContainerPath: "/workspace/.git"}}, missing, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := Creatable(tc.mounts, tc.path); got != tc.creatable {
+				t.Fatalf("Creatable = %v, want %v", got, tc.creatable)
+			}
+			err := RefuseCreatable(tc.mounts, map[string]string{tc.path: "include.path in /origin"})
+			if (err != nil) != tc.creatable {
+				t.Fatalf("RefuseCreatable = %v, want refusal %v", err, tc.creatable)
+			}
+			if err != nil && (!strings.Contains(err.Error(), tc.path) || !strings.Contains(err.Error(), "include.path in /origin")) {
+				t.Fatalf("refusal %q must name the path and what refers to it", err)
+			}
+		})
+	}
+}
+
 func TestValidateExtraDirsWithExistingSkipsDuplicate(t *testing.T) {
 	dir := t.TempDir()
 

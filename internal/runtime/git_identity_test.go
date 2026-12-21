@@ -140,7 +140,7 @@ func TestHostGitConfigPathsPreservesNewlines(t *testing.T) {
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v: %s", err, output)
 	}
-	paths, err := hostGitConfigPaths(home, project)
+	paths, _, err := hostGitConfigPaths(home, project)
 	if err != nil {
 		t.Fatal(err)
 	}

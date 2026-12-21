@@ -88,7 +88,9 @@ and environment files first:
   `containerEnv` and `runArgs` environment values follow the same rule.
 - Devcontainer mode reads the project's `devcontainer.json`; filtered mounts,
   [run arguments](../tools.md#devcontainer-support), and lifecycle commands
-  still shape the container.
+  still shape the container. Its Dockerfile, ignore files, and build context
+  must lie inside the project; the Dockerfile's `RUN` steps execute during the
+  image build.
 - `commands.initFiles` and `files/workspace` of enabled extensions may write
   into the project under their documented overwrite rules.
 

@@ -10,6 +10,7 @@ package app
 import (
 	"enclave/internal/config"
 	"enclave/internal/logx"
+	"enclave/internal/util"
 )
 
 func runValidateExtensions(ctx *AppContext) int {
@@ -18,12 +19,19 @@ func runValidateExtensions(ctx *AppContext) int {
 		logx.Errorf("%v", err)
 		return 1
 	}
+	return reportExtensionValidation(validation)
+}
+
+func reportExtensionValidation(validation config.ExtensionValidation) int {
+	// Warnings and errors name files and quote spec documents from
+	// extensions, so their control characters are replaced. A YAML error can
+	// span several lines and keeps them.
 	for _, warning := range validation.Warnings {
-		logx.Warnf(warning)
+		logx.Warnf("%s", util.DisplaySafeLines(warning))
 	}
 	if len(validation.Errors) > 0 {
 		for _, issue := range validation.Errors {
-			logx.Errorf(issue)
+			logx.Errorf("%s", util.DisplaySafeLines(issue))
 		}
 		return 1
 	}

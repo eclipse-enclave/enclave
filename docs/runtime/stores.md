@@ -43,9 +43,10 @@ tokens between runs.
   container exits; `default` is untouched.
 - Layout: before start, and again after a config overlay (which may replace the
   store contents), Enclave creates the parents of the settings target and auth
-  files and the `skillsDir` and `memoryDir` mount targets as the host user. It
-  does not change existing ownership, but warns with a `chown` command when a
-  component belongs to another user.
+  files and the `skillsDir` and `memoryDir` mount targets as the host user. For
+  Claude it also creates `.claude/ide`, the IDE bridge mount target, even when
+  the bridge is inactive. It does not change existing ownership, but warns with
+  a `chown` command when a component belongs to another user.
 
 `sandbox.statePaths` declares config-relative runtime state that survives
 config-source overlays and stays out of host config passthrough:
@@ -55,7 +56,7 @@ config-source overlays and stays out of host config passthrough:
 | Codex | Memory index database; `state_*.sqlite*` and `thread_history_*.sqlite*` (rebuildable from `sessions/`, pinned to skip rebuilding on each overlaid run) |
 | Copilot | `config.json`, session state and store, command history, permissions, MCP OAuth config and secrets, installed plugins and plugin data |
 | OpenCode | Session database and runtime data; its XDG state directory is redirected into the store as `xdg-state/`, so TUI state survives |
-| Theia, Theia Next | Extension data and storage, workspace data, custom AI prompts, AI chat history, model snapshots, backend settings, recent workspaces; host passthrough of `deployedPlugins/` activates the overlay |
+| Theia, Theia Next | Extension data and storage, workspace data, custom AI prompts, AI chat history, model snapshots, backend settings, recent workspaces; host config passthrough (`deployedPlugins/`, `skills/`) activates the overlay |
 
 ### Config-source overlay
 

@@ -101,6 +101,8 @@ install -D -m 0644 docs/ARCHITECTURE.md "$doc_root/ARCHITECTURE.md"
 install -D -m 0644 docs/extensions/README.md "$doc_root/EXTENSIONS.md"
 install -D -m 0644 LICENSE "$doc_root/LICENSE"
 install -D -m 0644 NOTICE.md "$doc_root/NOTICE.md"
+install -D -m 0644 packaging/appstream/dev.eclipse.enclave.metainfo.xml \
+    "%{buildroot}%{_datadir}/metainfo/dev.eclipse.enclave.metainfo.xml"
 
 %clean
 for cache in .gocache .gomodcache; do
@@ -115,6 +117,7 @@ rm -rf "%{buildroot}"
 %{_datadir}/%{name}
 %{_datadir}/bash-completion/completions/enclave
 %{_datadir}/zsh/site-functions/_enclave
+%{_datadir}/metainfo/dev.eclipse.enclave.metainfo.xml
 %dir %{_datadir}/doc/%{name}
 %doc %{_datadir}/doc/%{name}/README.md
 %doc %{_datadir}/doc/%{name}/ARCHITECTURE.md

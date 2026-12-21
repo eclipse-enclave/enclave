@@ -59,6 +59,9 @@ type Request struct {
 
 	// ProtectedFiles are host paths whose exposed bind aliases must stay read-only.
 	ProtectedFiles []string
+	// MustNotCreate are missing host paths that no writable bind alias may let
+	// the session create, each with a description of what refers to it.
+	MustNotCreate map[string]string
 
 	Network NetworkPolicy
 	Ports   []PortMapping
@@ -264,9 +267,12 @@ type SecurityPosture struct {
 }
 
 type AttachIO struct {
-	In         io.Reader
-	Out        io.Writer
-	Err        io.Writer
+	// In, Out and Err default to the process's own streams when all are nil.
+	In  io.Reader
+	Out io.Writer
+	Err io.Writer
+	// TTY allocates a terminal for the session. Without one the streams pass
+	// through unchanged.
 	TTY        bool
 	DetachKeys string
 	// OnStarted, if set, must be invoked exactly once as soon as the backend
@@ -483,6 +489,14 @@ type StoreManager interface {
 	Remove(ctx context.Context, key StoreKey, kind StoreKind) error
 }
 
+// StoreSymlinkError reports a refused leaf link without following its target.
+// Path is relative to the store.
+type StoreSymlinkError struct{ Path, Target string }
+
+func (e *StoreSymlinkError) Error() string {
+	return fmt.Sprintf("refusing symlinked store file %q", e.Path)
+}
+
 // StoreLocker serializes cross-process access to one store. Callers wrap
 // read-modify-write sequences of StoreManager operations; single operations do
 // not need it.
@@ -508,9 +522,9 @@ type SeedItem struct {
 	Mode     fs.FileMode
 }
 
-// ErrInterrupted reports a session start aborted by SIGINT, SIGTERM or SIGHUP
-// before the session container was running. The backend has already torn down
-// what it started.
+// ErrInterrupted reports a session start aborted by SIGINT, SIGTERM, SIGHUP or
+// SIGQUIT before the session container was running. The backend has already
+// torn down what it started.
 var ErrInterrupted = errors.New("interrupted before the session started")
 
 // ExitCodeInterrupted is the shell convention for a process ended by SIGINT. It

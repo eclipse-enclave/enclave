@@ -84,6 +84,17 @@ isolated credentials without this coordination.
 | Pi (ChatGPT/Codex OAuth) | port 1455 | Automatic when `auth.json` has no `openai-codex` entry; add `-p 1455` to log in again |
 | Pi (Anthropic OAuth) | port 53692 | Not automatic; add `-p 53692` |
 
+Only one session at a time can publish a host port, so an automatic mapping is
+best effort. While the port is in use, by another session or by any other
+program, a session starts without the mapping and names the port in a message.
+The port then stays unmapped even if a devcontainer `forwardPorts` entry, the
+tool, or a feature declares it as well.
+A browser login that calls back to the port cannot complete in that session:
+stop the session that holds the port (`enclave ps --json` lists the ports of
+each session) and start again, or use a login of the tool that needs no
+callback port, such as a device code login. A port mapped with `-p` is never
+skipped; the session fails to start while that port is in use.
+
 For OpenCode, log in from the CLI rather than `/connect` in the TUI, select
 `ChatGPT Pro/Plus (browser)`, and open the printed URL in the host browser:
 
@@ -151,6 +162,16 @@ These env credentials use gateway placeholders under restricted networking:
   targets are never removed. A shared store that already holds a placeholder
   needs a new login or `--reset-auth`.
 
+### Claude API keys
+
+Enclave keeps Anthropic API keys out of Claude's config files. At session
+start it removes `anthropicApiKey` and `primaryApiKey` from `config.json` and
+`.claude.json` in the Claude config store and the shared auth store, with a
+warning. That includes a Console key entered in Claude itself: set it as
+`ANTHROPIC_API_KEY` in the host environment or a [secrets file](#secrets-files)
+instead. Once per store, Enclave also removes Claude's `backups/` directory.
+Copy any backups you want to keep before upgrading.
+
 ## Secrets files
 
 Layered `.env` files supply values for declared env secrets and `--pass-env`.
@@ -161,6 +182,10 @@ They are never copied into the container as files.
 | 1 | `~/.local/state/enclave/secrets/global.env` | All agents, all projects |
 | 2 | `~/.local/state/enclave/secrets/global/<tool>.env` | One agent, all projects |
 | 3 | `~/.local/state/enclave/secrets/projects/<hash>/<tool>.env` | One agent, one project |
+
+`enclave info` prints the resolved paths for the current project and tool,
+including `<hash>`, and marks missing files. Paths differ on macOS; see
+[Host directories](configuration.md#host-directories).
 
 Later layers override earlier ones. The format is standard `.env` (`KEY=VALUE`,
 `#` comments, optional `export`, single or double quotes). A value in

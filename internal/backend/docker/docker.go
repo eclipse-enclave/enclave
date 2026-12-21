@@ -91,9 +91,9 @@ func (b *Backend) Capabilities() backend.Capabilities {
 func (b *Backend) Storage() backend.StoreManager { return b.storage }
 
 // Run prepares and attaches a foreground session. Cancelling ctx (the caller
-// wires it to SIGINT/SIGTERM/SIGHUP) aborts a start still in progress and tears down
-// what it created; once the session is attached the engine child owns the
-// terminal and is deliberately detached from ctx.
+// wires it to SIGINT/SIGTERM/SIGHUP/SIGQUIT) aborts a start still in progress
+// and tears down what it created; once the session is attached the engine
+// child owns the terminal and is deliberately detached from ctx.
 func (b *Backend) Run(ctx context.Context, req backend.Request, attach backend.AttachIO) (backend.ExitStatus, error) {
 	// Post-run credential sync runs on every foreground outcome (success,
 	// tool failure, even setup failure), matching the previous runtime
@@ -430,9 +430,17 @@ func (b *Backend) prepareRun(ctx context.Context, req backend.Request) (runSpec,
 		}
 		b.applyDevcontainerRunArgs(spec.config, spec.hostConfig)
 		spec.config.Env = append(spec.config.Env, runtimeUIDRemapEnv...)
-		if err := protectFileAliases(spec.hostConfig, req.ProtectedFiles); err != nil {
+		if err := protectFileAliases(spec.hostConfig, req.ProtectedFiles, req.MustNotCreate); err != nil {
 			return runSpec{}, err
 		}
+	}
+	// Mounts are final here. Refuse one the engine arguments cannot represent
+	// before the session network or gateway is created.
+	if err := applySELinuxMounts(spec.hostConfig, util.IsSELinuxEnforcing()); err != nil {
+		return runSpec{}, err
+	}
+	if _, err := dockercmd.MountFlags(spec.hostConfig.Mounts); err != nil {
+		return runSpec{}, err
 	}
 	if err := b.prepareImageUserNamespace(ctx, req.Image); err != nil {
 		return runSpec{}, err
@@ -466,7 +474,6 @@ func (b *Backend) prepareRun(ctx context.Context, req backend.Request) (runSpec,
 			cleanupSessionNetwork(sessionNetwork)
 		}
 	}
-	applySELinuxMounts(spec.hostConfig, util.IsSELinuxEnforcing())
 	return spec, nil
 }
 
@@ -808,10 +815,7 @@ func foregroundDetachKeys(attach backend.AttachIO) string {
 // runForeground returns the ID of the container it created, if any.
 func runForeground(ctx context.Context, config *dockercmd.ContainerConfig, hostConfig *dockercmd.HostConfig, name string, attach backend.AttachIO, onStarted func(id string)) (string, error) {
 	if attach.In == nil && attach.Out == nil && attach.Err == nil {
-		if attach.TTY {
-			return dockercmd.RunInteractiveWithStartHook(ctx, config, hostConfig, name, foregroundDetachKeys(attach), attach.CommandEnv(), onStarted)
-		}
-		return dockercmd.RunWithStartHook(ctx, config, hostConfig, name, onStarted)
+		return dockercmd.RunInteractiveWithStartHook(ctx, config, hostConfig, name, attach.TTY, foregroundDetachKeys(attach), attach.CommandEnv(), onStarted)
 	}
 	in := attach.In
 	out := attach.Out
@@ -833,10 +837,14 @@ func applyContainerHardening(hostConfig *dockercmd.HostConfig) {
 	hostConfig.Tmpfs["/etc/sudoers.d"] = "rw,mode=755"
 }
 
-func applySELinuxMounts(hostConfig *dockercmd.HostConfig, selinuxEnforcing bool) {
-	binds, remainingMounts := dockercmd.SplitMountsForSELinuxWith(hostConfig.Mounts, selinuxEnforcing)
+func applySELinuxMounts(hostConfig *dockercmd.HostConfig, selinuxEnforcing bool) error {
+	binds, remainingMounts, err := dockercmd.SplitMountsForSELinuxWith(hostConfig.Mounts, selinuxEnforcing)
+	if err != nil {
+		return err
+	}
 	hostConfig.Binds = append(hostConfig.Binds, binds...)
 	hostConfig.Mounts = remainingMounts
+	return nil
 }
 
 func portSet(ports []backend.PortMapping) dockercmd.PortSet {

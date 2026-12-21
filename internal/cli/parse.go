@@ -21,6 +21,7 @@ import (
 	"enclave/internal/extinstall"
 	"enclave/internal/model"
 	"enclave/internal/usercmd"
+	"enclave/internal/util"
 )
 
 // userCommandGroupID groups the name-only stub commands registered for
@@ -234,16 +235,18 @@ func registerUserCommands(rootCmd *cobra.Command, userCmds []usercmd.Command, re
 // userCommandShort labels a stub in --help. A command the user dropped in
 // themselves is identified by its path alone, but one that arrived with an
 // extension names the extension too: that is what the user would uninstall to
-// get rid of it, and the path is only where it happens to live.
+// get rid of it, and the path is only where it happens to live. Discovery
+// already drops names --help could not print as they are; the extension and
+// directory names in the path are replaced the same way here.
 func userCommandShort(uc usercmd.Command) string {
 	if uc.Extension != "" {
 		owner := uc.Extension
 		if uc.ExtensionKind != "" {
 			owner += " " + uc.ExtensionKind.Label()
 		}
-		return fmt.Sprintf("Host command from the %s extension (%s)", owner, uc.Path)
+		return util.DisplaySafe(fmt.Sprintf("Host command from the %s extension (%s)", owner, uc.Path))
 	}
-	return fmt.Sprintf("User command (%s)", uc.Path)
+	return util.DisplaySafe(fmt.Sprintf("User command (%s)", uc.Path))
 }
 
 // findUserCommand returns the user command with the given name, or nil.

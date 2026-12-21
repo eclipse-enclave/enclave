@@ -245,14 +245,9 @@ func ParseEnv(r io.Reader) (map[string]string, error) {
 	return env, nil
 }
 
-func ParseEnvFile(path string) ([]string, error) {
-	// #nosec G304 -- path is provided by trusted local config/devcontainer callers.
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = file.Close() }()
-	pairs, err := ParseEnvPairs(file)
+// ParseEnvAssignments is ParseEnvPairs with each pair as KEY=VALUE.
+func ParseEnvAssignments(r io.Reader) ([]string, error) {
+	pairs, err := ParseEnvPairs(r)
 	if err != nil {
 		return nil, err
 	}

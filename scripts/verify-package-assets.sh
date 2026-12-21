@@ -29,6 +29,8 @@ app_root="$package_root/usr/share/enclave"
 diff -qr "$repo_root/docs" "$app_root/docs"
 [ -f "$package_root/usr/share/doc/enclave/LICENSE" ]
 [ -f "$package_root/usr/share/doc/enclave/NOTICE.md" ]
+diff -q "$repo_root/packaging/appstream/dev.eclipse.enclave.metainfo.xml" \
+    "$package_root/usr/share/metainfo/dev.eclipse.enclave.metainfo.xml"
 
 # Completions are only found if they sit in a directory the shell searches by
 # default, and for zsh that directory differs per distro: Debian carries

@@ -88,6 +88,9 @@ func TestReserveStdoutSendsEveryMessageToStderr(t *testing.T) {
 	SetLevel("debug")
 	t.Cleanup(func() { SetLevel("info") })
 	restore := ReserveStdout()
+	if Stdout() != os.Stderr {
+		t.Fatal("Stdout() must be stderr while reserved")
+	}
 	var stderr string
 	stdout := captureStdout(t, func() {
 		stderr = captureStderr(t, func() {

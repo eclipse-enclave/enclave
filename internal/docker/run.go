@@ -55,7 +55,10 @@ func RunWithStartHook(ctx context.Context, config *ContainerConfig, hostConfig *
 		return "", err
 	}
 	defer cid.remove()
-	args := buildRunArgs(config, hostConfig, name, runMode{CIDFile: cid.path})
+	args, err := buildRunArgs(config, hostConfig, name, runMode{CIDFile: cid.path})
+	if err != nil {
+		return "", err
+	}
 	var stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, dockerBinary, args...) // #nosec G204 -- args built from caller config, passed without a shell.
 	cmd.Stdout = io.Discard
@@ -78,7 +81,10 @@ func RunWithIOAndStartHook(ctx context.Context, config *ContainerConfig, hostCon
 	}
 	defer cid.remove()
 	mode := runMode{Interactive: in != nil, TTY: tty, DetachKeys: detachKeys, CIDFile: cid.path}
-	args := buildRunArgs(config, hostConfig, name, mode)
+	args, err := buildRunArgs(config, hostConfig, name, mode)
+	if err != nil {
+		return "", err
+	}
 	cmd := exec.CommandContext(ctx, dockerBinary, args...) // #nosec G204
 	cmd.Stdin = in
 	cmd.Stdout = out
@@ -93,7 +99,10 @@ func RunCapture(ctx context.Context, config *ContainerConfig, hostConfig *HostCo
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	args := buildRunArgs(config, hostConfig, name, runMode{})
+	args, err := buildRunArgs(config, hostConfig, name, runMode{})
+	if err != nil {
+		return "", err
+	}
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, dockerBinary, args...) // #nosec G204
 	cmd.Stdout = &stdout
@@ -107,17 +116,18 @@ func RunCapture(ctx context.Context, config *ContainerConfig, hostConfig *HostCo
 // RunInteractive runs a container attached to the current terminal. The docker
 // CLI handles raw-mode, terminal resize, and signal forwarding.
 func RunInteractive(ctx context.Context, config *ContainerConfig, hostConfig *HostConfig, name string) error {
-	_, err := RunInteractiveWithStartHook(ctx, config, hostConfig, name, "", nil, nil)
+	_, err := RunInteractiveWithStartHook(ctx, config, hostConfig, name, true, "", nil, nil)
 	return err
 }
 
-// RunInteractiveWithStartHook runs an interactive container and invokes
-// onStarted with the container's ID once it is running. A non-empty detachKeys
-// replaces the engine's detach keys. SIGINT, SIGTERM and SIGHUP sent to this
-// process while the child runs are forwarded to it. A non-nil env replaces the
-// client's inherited environment. It returns the ID of the container this run
-// created, if any.
-func RunInteractiveWithStartHook(ctx context.Context, config *ContainerConfig, hostConfig *HostConfig, name string, detachKeys string, env []string, onStarted func(id string)) (string, error) {
+// RunInteractiveWithStartHook runs a container attached to this process's
+// stdin, stdout and stderr and invokes onStarted with the container's ID once
+// it is running. Without tty the streams pass through unchanged. A non-empty
+// detachKeys replaces the engine's detach keys of a TTY. SIGINT, SIGTERM,
+// SIGHUP and SIGQUIT sent to this process while the child runs are forwarded
+// to it. A non-nil env replaces the client's inherited environment. It returns
+// the ID of the container this run created, if any.
+func RunInteractiveWithStartHook(ctx context.Context, config *ContainerConfig, hostConfig *HostConfig, name string, tty bool, detachKeys string, env []string, onStarted func(id string)) (string, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -126,7 +136,10 @@ func RunInteractiveWithStartHook(ctx context.Context, config *ContainerConfig, h
 		return "", err
 	}
 	defer cid.remove()
-	args := buildRunArgs(config, hostConfig, name, runMode{Interactive: true, TTY: true, DetachKeys: detachKeys, CIDFile: cid.path})
+	args, err := buildRunArgs(config, hostConfig, name, runMode{Interactive: true, TTY: tty, DetachKeys: detachKeys, CIDFile: cid.path})
+	if err != nil {
+		return "", err
+	}
 	cmd := exec.CommandContext(ctx, dockerBinary, args...) // #nosec G204
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
@@ -199,19 +212,21 @@ func runCommandWithStartHook(ctx context.Context, cid cidFile, cmd *exec.Cmd, on
 	return <-waitCh
 }
 
-// relayInterrupts forwards SIGINT, SIGTERM and SIGHUP aimed at this process to
-// the engine child once it is known. Terminal Ctrl-C needs no help: the engine
-// keeps the TTY in raw mode and proxies it into the container. A signal sent to
-// this process directly, by a supervisor or kill, would otherwise be absorbed
-// by the caller's interrupt handling and leave the session running. The
-// signals are registered before the child starts so none is lost in between;
-// one that arrives early is delivered as soon as the child exists. The
-// returned function stops relaying. When the terminal closes, the kernel
-// already sends SIGHUP to the child, which shares our process group, so the
-// relayed copy is a duplicate; the relay matters for kill -HUP on enclave.
+// relayInterrupts forwards SIGINT, SIGTERM, SIGHUP and SIGQUIT aimed at this
+// process to the engine child once it is known. Terminal Ctrl-C needs no help:
+// the engine keeps the TTY in raw mode and proxies it into the container. A
+// signal sent to this process directly, by a supervisor or kill, would
+// otherwise be absorbed by the caller's interrupt handling and leave the
+// session running. The signals are registered before the child starts so none
+// is lost in between; one that arrives early is delivered as soon as the child
+// exists. The returned function stops relaying. When the terminal closes, the
+// kernel already sends SIGHUP to the child, which shares our process group, so
+// the relayed copy is a duplicate; the relay matters for kill -HUP on enclave.
+// The same goes for Ctrl-C and Ctrl-\ at a terminal while the session runs
+// without a TTY: they arrive as SIGINT and SIGQUIT for the process group.
 func relayInterrupts(child <-chan *os.Process) func() {
 	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 	done := make(chan struct{})
 	go func() {
 		var proc *os.Process
@@ -263,7 +278,10 @@ func waitForContainerRunning(ctx context.Context, cid cidFile, waitCh <-chan err
 // container: Docker prints it before attempting the start, podman prints
 // nothing on failure.
 func RunDetached(ctx context.Context, config *ContainerConfig, hostConfig *HostConfig, name string) (string, error) {
-	args := buildRunArgs(config, hostConfig, name, runMode{Detach: true})
+	args, err := buildRunArgs(config, hostConfig, name, runMode{Detach: true})
+	if err != nil {
+		return "", err
+	}
 	out, err := capture(ctx, args...)
 	if err != nil {
 		return containerIDFromRunOutput(out), err
@@ -286,7 +304,10 @@ func containerIDFromRunOutput(out string) string {
 // RunDetachedInteractive starts a detached container with stdin open and a TTY,
 // so it can later be reattached interactively.
 func RunDetachedInteractive(ctx context.Context, config *ContainerConfig, hostConfig *HostConfig, name string) (string, error) {
-	args := buildRunArgs(config, hostConfig, name, runMode{Detach: true, Interactive: true, TTY: true})
+	args, err := buildRunArgs(config, hostConfig, name, runMode{Detach: true, Interactive: true, TTY: true})
+	if err != nil {
+		return "", err
+	}
 	id, err := capture(ctx, args...)
 	if err != nil {
 		return "", err
@@ -296,6 +317,9 @@ func RunDetachedInteractive(ctx context.Context, config *ContainerConfig, hostCo
 
 // ContainerCreate creates a container without starting it and returns its ID.
 func ContainerCreate(ctx context.Context, config *ContainerConfig, hostConfig *HostConfig, name string) (string, error) {
-	args := buildRunArgs(config, hostConfig, name, runMode{Create: true})
+	args, err := buildRunArgs(config, hostConfig, name, runMode{Create: true})
+	if err != nil {
+		return "", err
+	}
 	return capture(ctx, args...)
 }

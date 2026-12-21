@@ -15,7 +15,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"enclave/internal/logx"
@@ -255,12 +254,4 @@ func isText(data []byte) bool {
 }
 
 // displaySafeText is displaySafe that keeps the line structure.
-func displaySafeText(value string) string {
-	value = strings.ReplaceAll(value, "\r\n", "\n")
-	return strings.Map(func(r rune) rune {
-		if r == '\n' || r == '\t' || unicode.IsPrint(r) {
-			return r
-		}
-		return '?'
-	}, value)
-}
+func displaySafeText(value string) string { return util.DisplaySafeLines(value) }

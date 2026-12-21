@@ -10,6 +10,7 @@ package extinstall
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"enclave/internal/model"
@@ -123,6 +124,24 @@ func TestClassifySkipsSymlinkedSpec(t *testing.T) {
 	}
 	if entries[0].Skip == "" {
 		t.Fatalf("entry = %+v, want a skip reason for the symlinked spec", entries[0])
+	}
+}
+
+// A candidate directory whose path has a non-printable character is skipped
+// before its spec is read, and the reason names the path on one line: update
+// reports that reason in a message that keeps line breaks.
+func TestClassifySkipsPathWithControlCharacters(t *testing.T) {
+	repo := t.TempDir()
+	dir := "a\n  next row/foo"
+	writeFixture(t, filepath.Join(repo, filepath.FromSlash(dir), "spec.yaml"),
+		"schemaVersion: \"1\"\nkind: mixin\nname: foo\n", 0o644)
+
+	entries := classify(repo, []candidate{{Dir: dir, Name: "foo"}})
+	if len(entries) != 1 {
+		t.Fatalf("entries = %+v, want one", entries)
+	}
+	if skip := entries[0].Skip; !strings.Contains(skip, `"a\n  next row/foo"`) || strings.Contains(skip, "\n") {
+		t.Fatalf("skip = %q, want the path quoted on one line", skip)
 	}
 }
 

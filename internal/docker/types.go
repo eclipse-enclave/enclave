@@ -35,7 +35,7 @@ type Mount struct {
 	Target   string
 	ReadOnly bool
 	// CreateSourceDir requests the source-creating `--volume` rendering for a
-	// disposable directory bind mount; see mountFlags.
+	// disposable directory bind mount; see MountFlags.
 	CreateSourceDir bool
 }
 

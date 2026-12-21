@@ -2,11 +2,27 @@
   "type": "mixin",
   "name": "theia-dev",
   "display_name": "Theia Development",
-  "description": "Headers for building Theia and other Electron apps (native-keymap, keytar)",
+  "description": "Build and run Theia and other Electron apps (native module headers, Electron runtime, Xvfb)",
   "apt_packages": [
     "libx11-dev",
     "libxkbfile-dev",
-    "libsecret-1-dev"
+    "libsecret-1-dev",
+    "libgtk-3-0",
+    "libnss3",
+    "libasound2",
+    "libgbm1",
+    "xvfb",
+    "xauth"
   ],
-  "priority": 75
+  "priority": 75,
+  "allowedDomains": [
+    "schemastore.org",
+    "open-vsx.org",
+    "openvsx.eclipsecontent.org",
+    "electronjs.org"
+  ],
+  "environment": {
+    "NX_CACHE_DIRECTORY": "/tmp/nx-cache",
+    "NX_WORKSPACE_DATA_DIRECTORY": "/tmp/nx-workspace-data"
+  }
 }

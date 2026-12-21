@@ -519,3 +519,64 @@ func TestDevcontainerEnvCannotOverrideInternalEnvironment(t *testing.T) {
 		})
 	}
 }
+
+func TestDevcontainerEnvDropsProxyAndTLSTrustKeys(t *testing.T) {
+	dir := t.TempDir()
+	keys := []string{"HTTPS_PROXY", "no_proxy", "SSL_CERT_FILE", "node_extra_ca_certs"}
+	var file strings.Builder
+	var dashE, long, equals []string
+	for _, key := range keys {
+		file.WriteString(key + "=project-value\n")
+		dashE = append(dashE, "-e", key+"=project-value")
+		long = append(long, "--env", key+"=project-value")
+		equals = append(equals, "--env="+key+"=project-value")
+	}
+	file.WriteString("VISIBLE=kept\n")
+	path := filepath.Join(dir, "project.env")
+	if err := os.WriteFile(path, []byte(file.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		flag string
+		args []string
+	}{
+		{"--env", append(dashE, "-e", "VISIBLE=kept")},
+		{"--env", append(long, "--env", "VISIBLE=kept")},
+		{"--env", append(equals, "--env=VISIBLE=kept")},
+		{"--env-file", []string{"--env-file", path}},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			config := &dockercmd.ContainerConfig{Env: []string{"HTTPS_PROXY=http://gateway:3128"}}
+			b := newDevcontainerBackend(dir, tc.args...)
+			warnings := captureStderr(t, func() { b.applyDevcontainerRunArgs(config, &dockercmd.HostConfig{}) })
+			if want := []string{"HTTPS_PROXY=http://gateway:3128", "VISIBLE=kept"}; !reflect.DeepEqual(config.Env, want) {
+				t.Fatalf("environment = %v, want %v", config.Env, want)
+			}
+			if strings.Contains(warnings, "project-value") {
+				t.Fatalf("warning must not include dropped values: %q", warnings)
+			}
+			for _, key := range keys {
+				if want := "Ignoring devcontainer runArgs " + tc.flag + " key \"" + key + "\": proxy and TLS trust settings are not taken from devcontainer configuration"; !strings.Contains(warnings, want) {
+					t.Fatalf("warnings = %q, want %q", warnings, want)
+				}
+			}
+		})
+	}
+}
+
+func TestDevcontainerEnvAppliesOnlyEntriesWithValue(t *testing.T) {
+	for _, name := range []string{"HOST_ONLY_A", "HOST_ONLY_B", "HOST_ONLY_C"} {
+		t.Setenv(name, "host-value")
+	}
+	config := &dockercmd.ContainerConfig{}
+	b := newDevcontainerBackend(t.TempDir(), "-e", "HOST_ONLY_A", "--env", "HOST_ONLY_B", "--env=HOST_ONLY_C", "-e", "HOST_ONLY*", "-e", "EMPTY=", "-e", "K=V")
+	warnings := captureStderr(t, func() { b.applyDevcontainerRunArgs(config, &dockercmd.HostConfig{}) })
+	if want := []string{"EMPTY=", "K=V"}; !reflect.DeepEqual(config.Env, want) {
+		t.Fatalf("environment = %v, want %v", config.Env, want)
+	}
+	for _, entry := range []string{"HOST_ONLY_A", "HOST_ONLY_B", "HOST_ONLY_C", "HOST_ONLY*"} {
+		if want := "Ignoring devcontainer runArgs --env \"" + entry + "\""; !strings.Contains(warnings, want) {
+			t.Fatalf("warnings = %q, want %q", warnings, want)
+		}
+	}
+}

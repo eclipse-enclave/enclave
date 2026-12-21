@@ -831,3 +831,62 @@ func TestResolvingSkipsShadowedNames(t *testing.T) {
 		t.Fatalf("ExtensionCommandNames = %v, %v", names, err)
 	}
 }
+
+func TestDiscoverSkipsNamesWithControlCharacters(t *testing.T) {
+	home := t.TempDir()
+	hostDir, _ := mkdirs(t, home)
+	extDir := extensionCommandDir(t, home, model.KindFeature, "vnc")
+	writeExec(t, filepath.Join(hostDir, "deploy"))
+	writeExec(t, filepath.Join(hostDir, "dep\x1b[2K\rloy"))
+	writeExec(t, filepath.Join(extDir, "vnc-viewer"))
+	writeExec(t, filepath.Join(extDir, "vnc\u202eviewer"))
+	writeExec(t, filepath.Join(extDir, "vnc\nviewer"))
+	writeExec(t, filepath.Join(extDir, "vnc\u3164"))
+
+	cmds, warnings := Discover(home)
+
+	var names []string
+	for _, c := range cmds {
+		names = append(names, c.Name)
+	}
+	if strings.Join(names, ",") != "deploy,vnc-viewer" {
+		t.Fatalf("commands = %q, want deploy and vnc-viewer", names)
+	}
+	if len(warnings) != 4 {
+		t.Fatalf("warnings = %q, want one per skipped name", warnings)
+	}
+	for _, warning := range warnings {
+		if !strings.Contains(warning, "non-printable or blank characters") || strings.ContainsAny(warning, "\x1b\r\n\u202e") {
+			t.Errorf("warning = %q", warning)
+		}
+	}
+
+	extNames, err := ExtensionCommandNames(filepath.Dir(filepath.Dir(extDir)))
+	if err != nil {
+		t.Fatalf("ExtensionCommandNames: %v", err)
+	}
+	if strings.Join(extNames, ",") != "vnc-viewer" {
+		t.Errorf("ExtensionCommandNames = %q, want vnc-viewer", extNames)
+	}
+}
+
+// A directory whose name has a non-printable character is no extension, so its
+// commands are not read; the scan reports it once, on one line.
+func TestDiscoverSkipsExtensionDirectoryWithControlCharacters(t *testing.T) {
+	home := t.TempDir()
+	writeExec(t, filepath.Join(extensionCommandDir(t, home, model.KindFeature, "vnc"), "vnc-viewer"))
+	writeExec(t, filepath.Join(extensionCommandDir(t, home, model.KindFeature, "demo\n  next row"), "demo-run"))
+
+	cmds, warnings := Discover(home)
+
+	var names []string
+	for _, c := range cmds {
+		names = append(names, c.Name)
+	}
+	if strings.Join(names, ",") != "vnc-viewer" {
+		t.Fatalf("commands = %q, want vnc-viewer", names)
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], `demo\n  next row`) || strings.Contains(warnings[0], "\n") {
+		t.Fatalf("warnings = %q, want one naming the directory on one line", warnings)
+	}
+}

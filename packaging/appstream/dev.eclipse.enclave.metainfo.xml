@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (C) 2026 EclipseSource GmbH and others.
+
+  This program and the accompanying materials are made available under the
+  terms of the MIT License, which is available in the project root.
+
+  SPDX-License-Identifier: MIT
+-->
+<component type="console-application">
+  <id>dev.eclipse.enclave</id>
+  <metadata_license>MIT</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Enclave</name>
+  <summary>Container-based development environment manager</summary>
+  <description>
+    <p>
+      Enclave provides isolated container environments for AI coding
+      assistants and development tools. It manages Docker or Podman containers
+      with network isolation, authentication injection, and tool-specific
+      configurations.
+    </p>
+  </description>
+  <!-- GNOME Software matches installed metainfo to its package by pkgname. -->
+  <pkgname>enclave</pkgname>
+  <url type="homepage">https://enclave.eclipse.dev</url>
+  <url type="bugtracker">https://github.com/eclipse-enclave/enclave/issues</url>
+  <url type="vcs-browser">https://github.com/eclipse-enclave/enclave</url>
+  <categories>
+    <category>Development</category>
+  </categories>
+  <provides>
+    <binary>enclave</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+</component>

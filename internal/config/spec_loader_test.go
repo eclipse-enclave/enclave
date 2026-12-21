@@ -9,6 +9,7 @@ package config
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -396,5 +397,45 @@ func TestWarnUnknownFilesEntriesNoDir(t *testing.T) {
 	warnUnknownFilesEntries(filepath.Join(t.TempDir(), "files"), "demo", func(m string) { msgs = append(msgs, m) })
 	if len(msgs) != 0 {
 		t.Fatalf("missing files/ dir must be silent, got %v", msgs)
+	}
+}
+
+func TestSpecWarnReplacesControlCharacters(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("pipe: %v", err)
+	}
+	original := os.Stderr
+	os.Stderr = writer
+	specWarn("feature \"foo\": unknown field \"x\x1b[2K\ry\u202e\"\nsecond line; skipping")
+	os.Stderr = original
+	_ = writer.Close()
+	data, err := io.ReadAll(reader)
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	want := "warn: feature \"foo\": unknown field \"x?[2K?y?\"\nsecond line; skipping\n"
+	if string(data) != want {
+		t.Errorf("specWarn wrote %q, want %q", data, want)
+	}
+}
+
+func TestWarnUnknownFilesEntriesPrintsNameOnOneLine(t *testing.T) {
+	filesDir := filepath.Join(t.TempDir(), "files")
+	name := "stray\n  next row\x1b[2K\r\u202e"
+	if err := os.MkdirAll(filesDir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(filesDir, name), []byte("x"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+
+	var msgs []string
+	warnUnknownFilesEntries(filesDir, "demo", func(m string) { msgs = append(msgs, m) })
+	if len(msgs) != 1 {
+		t.Fatalf("warnings = %q, want one", msgs)
+	}
+	if want := "stray?  next row?[2K??"; !strings.Contains(msgs[0], want) || strings.ContainsAny(msgs[0], "\n\r\x1b\u202e") {
+		t.Errorf("warning = %q, want the name as %q on one line", msgs[0], want)
 	}
 }

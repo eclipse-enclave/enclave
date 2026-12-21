@@ -14,8 +14,10 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 )
 
 // ErrGitMissing reports that the host has no git binary.
@@ -480,6 +482,17 @@ func (f *gitFetcher) run(ctx context.Context, dir string, args ...string) (strin
 // inspect a warning git emits even when it exits zero (for example, silently
 // ignoring an object filter the server does not support).
 func (f *gitFetcher) runCombined(ctx context.Context, dir string, args ...string) (stdout, stderr string, err error) {
+	// A command without a repository of its own, such as ls-remote, runs in a
+	// new empty directory, so git does not read a repository around the
+	// caller's working directory.
+	if dir == "" {
+		empty, err := os.MkdirTemp("", "enclave-git-*")
+		if err != nil {
+			return "", "", err
+		}
+		defer func() { _ = os.RemoveAll(empty) }()
+		dir = empty
+	}
 	full := append([]string{"-c", "advice.detachedHead=false"}, args...)
 	// #nosec G204 -- the binary is resolved via LookPath. Every other argument
 	// is a fixed git subcommand/flag, a commit SHA matched against
@@ -493,7 +506,11 @@ func (f *gitFetcher) runCombined(ctx context.Context, dir string, args ...string
 	var stdoutBuf, stderrBuf bytes.Buffer
 	cmd.Stdout = &stdoutBuf
 	cmd.Stderr = &stderrBuf
-	cmd.Env = f.env()
+	env, err := f.env(dir)
+	if err != nil {
+		return "", "", err
+	}
+	cmd.Env = env
 	if runErr := cmd.Run(); runErr != nil {
 		detail := strings.TrimSpace(stderrBuf.String())
 		if detail == "" {
@@ -507,18 +524,51 @@ func (f *gitFetcher) runCombined(ctx context.Context, dir string, args ...string
 	return stdoutBuf.String(), stderrBuf.String(), nil
 }
 
-// env is the environment for a git invocation. Silencing the credential
+// userConfigGitVars say where the user's own system and global Git config
+// are; a fetch keeps them. The value tells whether the variable names a file:
+// git runs in another directory, so a relative one is made absolute first.
+var userConfigGitVars = map[string]bool{
+	"GIT_CONFIG_GLOBAL":   true,
+	"GIT_CONFIG_SYSTEM":   true,
+	"GIT_CONFIG_NOSYSTEM": false,
+}
+
+// env is the environment for a git invocation in dir. Repository discovery
+// stops at dir, and inherited GIT_* variables, which could point git at
+// another repository or its config, are dropped, except those that locate the
+// user's system and global config. Silencing the credential
 // question takes both variables: git asks an askpass program first (a VS Code
 // terminal exports GIT_ASKPASS, which opens a dialog), and an empty
 // GIT_ASKPASS ends that search before core.askpass and SSH_ASKPASS are
 // consulted, leaving the terminal that GIT_TERMINAL_PROMPT closes. Credential
 // helpers still answer, and an ssh key passphrase is ssh's own prompt.
-func (f *gitFetcher) env() []string {
-	env := append(os.Environ(), "GIT_ADVICE=0")
+func (f *gitFetcher) env(dir string) ([]string, error) {
+	var env []string
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		upper := strings.ToUpper(name)
+		namesFile, kept := userConfigGitVars[upper]
+		switch {
+		case !strings.HasPrefix(upper, "GIT_"):
+		case !kept:
+			continue
+		case namesFile && value != "" && !filepath.IsAbs(value):
+			// The physical directory, not $PWD: git takes ".." in a system
+			// path textually, so after a symbolic link it would otherwise
+			// differ from the relative value's meaning.
+			wd, err := syscall.Getwd()
+			if err != nil {
+				return nil, err
+			}
+			kv = name + "=" + wd + string(os.PathSeparator) + value
+		}
+		env = append(env, kv)
+	}
+	env = append(env, "GIT_ADVICE=0", "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
 	if !f.allowPrompts {
 		env = append(env, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=")
 	}
-	return env
+	return env, nil
 }
 
 // filterIgnoredByServer reports whether git silently answered a

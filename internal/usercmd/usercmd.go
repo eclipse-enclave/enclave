@@ -24,6 +24,7 @@ import (
 
 	"enclave/internal/config"
 	"enclave/internal/model"
+	"enclave/internal/util"
 )
 
 // source identifies who controls a command directory. It decides how the
@@ -159,7 +160,9 @@ func Discover(home string) ([]Command, []string) {
 // be found, so a built-in that wants a verb adds a real command instead. A
 // directory the user creates there by hand is read like any other, including
 // one that overrides a built-in: it sits under the user's own config root, so
-// it carries the same trust as their commands/ tree.
+// it carries the same trust as their commands/ tree. A directory whose name
+// has a non-printable character is no extension anywhere, and this scan,
+// which runs on every invocation, is where it is reported.
 func scanExtensions(home string) ([]Command, []string) {
 	root := config.HostExtensionsDir(home)
 	var (
@@ -177,6 +180,9 @@ func scanExtensions(home string) ([]Command, []string) {
 			continue
 		}
 		for _, entry := range entries {
+			if warning := config.ExtensionDirNameWarning(kindDir, entry); warning != "" {
+				warnings = append(warnings, warning)
+			}
 			if !config.IsExtensionDir(entry) {
 				continue
 			}
@@ -316,6 +322,12 @@ func readDir(dir string, target Target, src source) ([]Command, []string, error)
 				warnings = append(warnings, warning)
 				continue
 			}
+		}
+		// A verb has to be typeable and read the same in --help.
+		if !util.IsCommandName(entry.Name()) {
+			warnings = append(warnings, fmt.Sprintf(
+				"skipping %s %q: its name contains non-printable or blank characters", noun, path))
+			continue
 		}
 		cmds = append(cmds, Command{Name: entry.Name(), Path: path, Target: target})
 	}

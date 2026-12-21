@@ -20,8 +20,10 @@ import (
 	"enclave/internal/envflag"
 	"enclave/internal/logx"
 	"enclave/internal/model"
+	"enclave/internal/runtime"
 	"enclave/internal/theia"
 	"enclave/internal/usercmd"
+	"enclave/internal/util"
 )
 
 func Run(args []string) int {
@@ -44,9 +46,7 @@ func Run(args []string) int {
 		}
 		return reportFailure(parsed, err)
 	}
-	for _, warning := range parsed.Warnings {
-		logx.Warnf(warning)
-	}
+	printWarnings(parsed.Warnings)
 	if parsed.HelpShown || parsed.VersionShown {
 		return 0
 	}
@@ -117,6 +117,10 @@ func Run(args []string) int {
 			logx.Errorf("unknown user command target %q", parsed.UserCommand.Target)
 			return 1
 		}
+	}
+	if attachesStdio(parsed) && !runtime.AttachTTY() {
+		// Without a TTY, stdout carries only the session command's output.
+		defer logx.ReserveStdout()()
 	}
 
 	// Folded like --allow-root, so `enclave config` reports the env opt-in too.
@@ -279,10 +283,16 @@ func discoverUserCommands() []usercmd.Command {
 		return nil
 	}
 	cmds, warnings := usercmd.Discover(home)
-	for _, warning := range warnings {
-		logx.Warnf(warning)
-	}
+	printWarnings(warnings)
 	return cmds
+}
+
+// printWarnings prints warnings that name user and extension files, with
+// their control characters replaced so each prints as one line.
+func printWarnings(warnings []string) {
+	for _, warning := range warnings {
+		logx.Warnf("%s", util.DisplaySafe(warning))
+	}
 }
 
 func resolveProjectDir() (string, error) {

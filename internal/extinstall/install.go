@@ -24,6 +24,7 @@ import (
 	"enclave/internal/logx"
 	"enclave/internal/model"
 	"enclave/internal/usercmd"
+	"enclave/internal/util"
 )
 
 // installPlan is one extension's worth of work, shared by add and update.
@@ -208,7 +209,7 @@ func selectExtensions(env Env, req Request, match []classified) ([]classified, e
 
 	_, _ = fmt.Fprintf(env.narrate(), "\nFound %d %s extensions:\n\n", len(match), req.Kind.Label())
 	for _, entry := range match {
-		_, _ = fmt.Fprintf(env.narrate(), "%s%s %s\n", bodyIndent, env.Style.paint(markInfo, logx.ColorDim), entry.Name)
+		_, _ = fmt.Fprintf(env.narrate(), "%s%s %s\n", bodyIndent, env.Style.paint(markInfo, logx.ColorDim), util.DisplaySafe(entry.Name))
 	}
 	if !req.Interactive {
 		return nil, fmt.Errorf("several %s extensions found; pass --name or --all", req.Kind.Label())
@@ -428,7 +429,7 @@ func renderUpdate(env Env, changedFiles []changedFile, before capabilities, afte
 		return
 	}
 	for _, change := range changes {
-		_, _ = fmt.Fprintf(env.narrate(), "%s%s\n", bodyIndent, change)
+		_, _ = fmt.Fprintf(env.narrate(), "%s%s\n", bodyIndent, util.DisplaySafe(change))
 	}
 	_, _ = fmt.Fprintln(env.narrate())
 }

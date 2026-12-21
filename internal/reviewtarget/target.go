@@ -53,7 +53,7 @@ const (
 // File is one changed file in a resolved diff.
 type File struct {
 	Path   string `json:"path"`
-	Status string `json:"status"` // added | modified | deleted | renamed | copied | typechange | unmerged
+	Status string `json:"status"` // added | modified | filtered | deleted | renamed | copied | typechange | unmerged
 }
 
 // PRInfo carries the pull-request metadata for a pr:<n> target. The effective

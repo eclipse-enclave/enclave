@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -27,14 +28,26 @@ import (
 )
 
 type Spec struct {
-	ConfigPath     string
-	Image          string
+	ConfigPath string
+	Image      string
+	// ProjectDir is the symlink-free project directory that the Dockerfile
+	// and build context lie in.
+	ProjectDir string
+	// DockerfilePath is the Dockerfile with its symlinks resolved.
 	DockerfilePath string
+	// DockerfileName is the Dockerfile as devcontainer.json names it, with
+	// only the symlinks of its directory resolved. The engine gets this name:
+	// docker build and podman build look for <Dockerfile>.dockerignore
+	// beside it, also when it is a symlink.
+	DockerfileName string
 	ContextDir     string
 	BuildArgs      map[string]string
 	Hash           string
 	BaseImage      string
 	RuntimeConfig  model.DevcontainerConfig
+
+	// projectDirInfo identifies ProjectDir as ResolveSpec checked it.
+	projectDirInfo os.FileInfo
 }
 
 type ResolveOptions struct {
@@ -195,7 +208,8 @@ func ResolveSpec(project model.Project, opts ResolveOptions) (Spec, bool, error)
 
 	configDir := filepath.Dir(configPath)
 	image := strings.TrimSpace(cfg.Image)
-	dockerfile := strings.TrimSpace(resolveDockerfile(cfg))
+	dockerfile, dockerfileSetting := resolveDockerfile(cfg)
+	dockerfile = strings.TrimSpace(dockerfile)
 	runtimeConfig := resolveRuntimeConfig(cfg, project)
 
 	if image != "" && dockerfile != "" {
@@ -235,25 +249,42 @@ func ResolveSpec(project model.Project, opts ResolveOptions) (Spec, bool, error)
 		return Spec{}, false, fmt.Errorf("devcontainer.json must define image or dockerFile/build.dockerfile")
 	}
 
-	context := strings.TrimSpace(resolveContext(cfg))
+	context, contextSetting := resolveContext(cfg)
+	context = strings.TrimSpace(context)
 	if context == "" {
 		context = "."
 	}
 
-	dockerfilePath, err := resolvePath(configDir, dockerfile)
+	projectDir, err := filepath.EvalSymlinks(project.RealDir)
+	if err != nil {
+		return Spec{}, false, fmt.Errorf("resolve project directory %s: %w", project.RealDir, err)
+	}
+	projectDirInfo, err := os.Lstat(projectDir)
+	if err != nil {
+		return Spec{}, false, fmt.Errorf("resolve project directory %s: %w", project.RealDir, err)
+	}
+
+	dockerfilePath, err := resolveProjectPath(projectDir, configDir, dockerfileSetting, dockerfile)
 	if err != nil {
 		return Spec{}, false, err
 	}
 	if !util.PathExists(dockerfilePath) {
 		return Spec{}, false, fmt.Errorf("devcontainer dockerfile not found at %s", dockerfilePath)
 	}
+	dockerfileName, err := resolveDockerfileName(projectDir, configDir, dockerfileSetting, dockerfile)
+	if err != nil {
+		return Spec{}, false, err
+	}
 
-	contextDir, err := resolvePath(configDir, context)
+	contextDir, err := resolveProjectPath(projectDir, configDir, contextSetting, context)
 	if err != nil {
 		return Spec{}, false, err
 	}
 	if !util.PathExists(contextDir) {
 		return Spec{}, false, fmt.Errorf("devcontainer build context not found at %s", contextDir)
+	}
+	if err := ensureIgnoreFilesInProject(projectDir, dockerfileName, contextDir); err != nil {
+		return Spec{}, false, err
 	}
 
 	buildArgs := map[string]string{}
@@ -267,7 +298,10 @@ func ResolveSpec(project model.Project, opts ResolveOptions) (Spec, bool, error)
 	}
 	tag := imageTag(hash)
 
+	spec.ProjectDir = projectDir
+	spec.projectDirInfo = projectDirInfo
 	spec.DockerfilePath = dockerfilePath
+	spec.DockerfileName = dockerfileName
 	spec.ContextDir = contextDir
 	spec.BuildArgs = buildArgs
 	spec.Hash = hash
@@ -286,38 +320,70 @@ func BuildImage(spec Spec) error {
 	if spec.ContextDir == "" {
 		return fmt.Errorf("devcontainer build context is empty")
 	}
+	if spec.ProjectDir == "" || spec.projectDirInfo == nil {
+		return fmt.Errorf("devcontainer project directory was not checked")
+	}
+
+	// The engine reads the context and Dockerfile by path. Fail when the
+	// project directory or a directory on the context path was replaced since
+	// ResolveSpec checked them, or when the Dockerfile name the engine gets,
+	// which may be a symlink, no longer leads to the checked Dockerfile. That
+	// last check also fails when a directory on the Dockerfile path was
+	// replaced; the ignore files beside the name are checked below.
+	if err := ensureProjectDirUnchanged(spec.ProjectDir, spec.projectDirInfo); err != nil {
+		return err
+	}
+	if err := ensurePathResolvesTo(spec.ContextDir, spec.ContextDir); err != nil {
+		return err
+	}
+	if err := ensurePathResolvesTo(spec.DockerfileName, spec.DockerfilePath); err != nil {
+		return err
+	}
+	if err := ensureIgnoreFilesInProject(spec.ProjectDir, spec.DockerfileName, spec.ContextDir); err != nil {
+		return err
+	}
 
 	logx.Infof("Building devcontainer base image from %s.", spec.DockerfilePath)
 
 	req := docker.BuildRequest{
 		ContextDir: spec.ContextDir,
-		Dockerfile: spec.DockerfilePath,
+		Dockerfile: spec.DockerfileName,
 		Tags:       []string{spec.BaseImage},
 		BuildArgs:  spec.BuildArgs,
 	}
-	if err := docker.Build(context.Background(), req, os.Stdout); err != nil {
+	if err := docker.Build(context.Background(), req, logx.Stdout()); err != nil {
 		return fmt.Errorf("failed to build devcontainer base image: %w", err)
 	}
 	return nil
 }
 
-func resolveDockerfile(cfg config) string {
+// resolveDockerfile returns the configured Dockerfile and the name of the
+// devcontainer.json setting it came from.
+func resolveDockerfile(cfg config) (string, string) {
 	if cfg.Build != nil {
 		if cfg.Build.Dockerfile != "" {
-			return cfg.Build.Dockerfile
+			return cfg.Build.Dockerfile, "build.dockerfile"
 		}
 		if cfg.Build.DockerFile != "" {
-			return cfg.Build.DockerFile
+			return cfg.Build.DockerFile, "build.dockerFile"
 		}
 	}
-	return cfg.DockerFile
+	return cfg.DockerFile, "dockerFile"
 }
 
-func resolveContext(cfg config) string {
+// resolveContext returns the configured build context and the name of the
+// devcontainer.json setting it came from.
+func resolveContext(cfg config) (string, string) {
 	if cfg.Build != nil && cfg.Build.Context != "" {
-		return cfg.Build.Context
+		return cfg.Build.Context, "build.context"
 	}
-	return cfg.Context
+	if cfg.Context != "" {
+		return cfg.Context, "context"
+	}
+	if cfg.Build != nil {
+		return "", "build.context"
+	}
+	return "", "context"
 }
 
 func resolveForwardPorts(raw []json.RawMessage) []string {
@@ -405,6 +471,99 @@ func resolvePath(baseDir, target string) (string, error) {
 		return "", fmt.Errorf("resolve path %q: %w", joined, err)
 	}
 	return abs, nil
+}
+
+// resolveProjectPath resolves a devcontainer.json build path against configDir,
+// follows its symlinks, and requires the result to lie inside projectDir, which
+// must already be symlink-free. The resolved path is returned so the build uses
+// exactly what was checked. A missing tail keeps its lexical form under its
+// resolved parent so the caller can report it as not found.
+func resolveProjectPath(projectDir, configDir, setting, value string) (string, error) {
+	path, err := resolvePath(configDir, value)
+	if err != nil {
+		return "", err
+	}
+	resolved, err := util.RealPath(path)
+	if err != nil {
+		return "", fmt.Errorf("devcontainer.json %s %q: resolve %s: %w", setting, value, path, err)
+	}
+	if !util.PathWithin(projectDir, resolved) {
+		return "", fmt.Errorf("devcontainer.json %s %q resolves to %s, outside the project %s; the Dockerfile and build context must be inside the project", setting, value, resolved, projectDir)
+	}
+	return resolved, nil
+}
+
+// resolveDockerfileName returns the configured Dockerfile path with the
+// symlinks of its directory resolved, which must lie inside projectDir. The
+// file name itself is kept, so a symlinked Dockerfile keeps the link's name.
+func resolveDockerfileName(projectDir, configDir, setting, value string) (string, error) {
+	value = filepath.Clean(value)
+	dir, err := resolveProjectPath(projectDir, configDir, setting, filepath.Dir(value))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, filepath.Base(value)), nil
+}
+
+// buildIgnoreFiles returns the ignore files the engine may read for a build:
+// <Dockerfile>.dockerignore beside the Dockerfile as named and .dockerignore
+// in the context, and for podman also their .containerignore variants.
+func buildIgnoreFiles(dockerfileName, contextDir string) []string {
+	return []string{
+		dockerfileName + ".dockerignore",
+		dockerfileName + ".containerignore",
+		filepath.Join(contextDir, ".dockerignore"),
+		filepath.Join(contextDir, ".containerignore"),
+	}
+}
+
+// ensureIgnoreFilesInProject fails when an ignore file the engine may read for
+// the build exists and does not resolve inside the symlink-free projectDir.
+// Podman follows a symlinked ignore file and applies the patterns it reads.
+func ensureIgnoreFilesInProject(projectDir, dockerfileName, contextDir string) error {
+	for _, path := range buildIgnoreFiles(dockerfileName, contextDir) {
+		if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return fmt.Errorf("devcontainer build ignore file %s: %w", path, err)
+		}
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return fmt.Errorf("devcontainer build ignore file %s: %w", path, err)
+		}
+		if !util.PathWithin(projectDir, resolved) {
+			return fmt.Errorf("devcontainer build ignore file %s resolves to %s, outside the project %s; the Dockerfile, its ignore files and the build context must be inside the project", path, resolved, projectDir)
+		}
+	}
+	return nil
+}
+
+// ensureProjectDirUnchanged fails when dir is no longer the directory that
+// want describes, for example because another directory was moved into its
+// place after the check.
+func ensureProjectDirUnchanged(dir string, want os.FileInfo) error {
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return fmt.Errorf("project directory %s: %w", dir, err)
+	}
+	if !os.SameFile(info, want) {
+		return fmt.Errorf("project directory %s was replaced after the devcontainer build paths were checked", dir)
+	}
+	return nil
+}
+
+// ensurePathResolvesTo fails when path no longer resolves to the path
+// ResolveSpec checked, for example because a directory on it was replaced by
+// a symlink, or a symlinked Dockerfile was pointed elsewhere, after the check.
+func ensurePathResolvesTo(path, checked string) error {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return fmt.Errorf("devcontainer build path %s: %w", path, err)
+	}
+	if resolved != checked {
+		return fmt.Errorf("devcontainer build path %s changed after it was checked and now resolves to %s", path, resolved)
+	}
+	return nil
 }
 
 func validateImageReference(image string) error {
@@ -647,37 +806,6 @@ func expandMounts(mounts mounts, project model.Project, workspaceFolder string) 
 	return out
 }
 
-// deniedLocalEnvPatterns lists fragments that are matched as case-insensitive
-// substrings against the requested ${localEnv:NAME} key. Any match causes the
-// expansion to fall through to the empty-string case, identical to "var not
-// set", to avoid leaking host-side credentials into the container env or
-// runArgs. The list intentionally errs toward over-blocking for credential-like
-// patterns; legitimate vars (HOME, USER, LANG, PATH, ...) are unaffected.
-var deniedLocalEnvPatterns = []string{
-	// Suffix-style fragments (credential-bearing names).
-	"_TOKEN", "_KEY", "_SECRET", "_PASSWORD", "_PASS",
-	"_CREDENTIAL", "_CREDENTIALS", "_APIKEY", "_API_KEY",
-	// Prefix-style fragments (cloud / registry / SDK env namespaces).
-	"AWS_", "GITHUB_", "OPENAI_", "ANTHROPIC_", "GOOGLE_", "GCP_",
-	"AZURE_", "DOCKER_", "NPM_TOKEN", "PYPI_", "CARGO_REGISTRY",
-	// Specific names that act as ambient auth handles.
-	"SSH_AUTH_SOCK", "KUBECONFIG",
-}
-
-// isLocalEnvNameAllowed reports whether ${localEnv:name} may be expanded.
-// Patterns in deniedLocalEnvPatterns are matched as case-insensitive substrings
-// against name (uppercased), so e.g. "MY_TOKEN" matches "_TOKEN" and is
-// blocked.
-func isLocalEnvNameAllowed(name string) bool {
-	upper := strings.ToUpper(name)
-	for _, pat := range deniedLocalEnvPatterns {
-		if strings.Contains(upper, pat) {
-			return false
-		}
-	}
-	return true
-}
-
 func expandVars(value string, project model.Project, workspaceFolder string, allowLocalEnv bool) string {
 	if value == "" {
 		return value
@@ -713,8 +841,12 @@ func expandVars(value string, project model.Project, workspaceFolder string, all
 				if !allowLocalEnv {
 					return warnAndEmpty(key, "is not allowed in this position")
 				}
-				if !isLocalEnvNameAllowed(key) {
-					return warnAndEmpty(key, "matches a credential-like pattern and is blocked")
+				// Only conventional non-secret session values expand, since no
+				// list of credential spellings is complete.
+				switch key {
+				case "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "COLORTERM", "PATH":
+				default:
+					return warnAndEmpty(key, "is not an allowed host variable; pass host variables with --pass-env")
 				}
 				envValue, ok := os.LookupEnv(key)
 				if !ok {

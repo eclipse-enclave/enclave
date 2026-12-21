@@ -35,6 +35,25 @@ Profiles live in `extensions/tools/<tool>/spec.yaml` (`kind: sandbox`) and
 declare the command, config and skills directories, QEMU settings, and auth
 providers; see [Extensions](extensions/README.md).
 
+## Ask the agent about Enclave
+
+Every built-in tool ships an `enclave-help` skill. Inside a session, ask the
+agent how to do something in Enclave, or invoke the skill by name
+(`/enclave-help` in Claude Code):
+
+```text
+/enclave-help How do I allow the agent to reach registry.example.com?
+```
+
+The skill answers from the documentation baked into the image at
+`/usr/share/doc/enclave/`: this `docs/` tree plus the README of every tool and
+feature in the image. Answers match the Enclave version that built the image
+and need no network access.
+
+The agent cannot change host-side settings such as the global config, network
+policy, or secrets. For those, the skill tells you which `enclave` command or
+host file to change.
+
 ## Base images
 
 The default base image is `debian:trixie-slim`. Override it with
@@ -65,9 +84,10 @@ or `devcontainer.json` in the project root.
 
 | `devcontainer.json` field | Handling |
 |---------------------------|----------|
+| `build.dockerfile`, `build.context`, `build.args` (also top-level `dockerFile`, `context`) | Built into the base image. The Dockerfile, its directory, and the context must resolve, symlinks included, inside the project, and so must `.dockerignore` and `.containerignore` files beside the Dockerfile (`<Dockerfile>.dockerignore`) or in the context; `"context": ".."` from `.devcontainer/` reaches the project root. Other paths fail with an error naming the setting or file. An ignore file linked to a file outside the project, such as one shared across a monorepo, fails the build too; copy it into the project instead |
 | `workspaceFolder`, `workspaceMount`, `mounts`, `postCreateCommand`, `postStartCommand` | Applied (best effort) |
-| `containerEnv` | Applied. Keys reserved for Enclave (`PROJECT_DIR`, `HOST_PROJECT_DIR`, `TOOL`, `ENCLAVE_*`) are dropped with a warning naming the key |
-| `runArgs` | Applied (best effort). A `--security-opt` survives only if it keeps the default confinement (`no-new-privileges`, `label=type:container_t`, podman's `mask=`); others, including custom seccomp profiles and SELinux types, are dropped with a warning. `--env`, `-e`, and `--env-file` values for keys reserved for Enclave are dropped with a warning naming the key, as for `containerEnv` |
+| `containerEnv` | Applied. Keys reserved for Enclave (`PROJECT_DIR`, `HOST_PROJECT_DIR`, `TOOL`, `ENCLAVE_*`) and the [proxy and TLS trust variables](security/README.md#project-controlled-execution) are dropped with a warning naming the key. `${localEnv:NAME}` here and in `workspaceFolder` expands only `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, `TERM`, `COLORTERM`, and `PATH`; other names expand to an empty string with a warning, and `--pass-env NAME` passes a host value. Mounts and `runArgs` do not expand `localEnv` |
+| `runArgs` | Applied (best effort). A `--security-opt` survives only if it keeps the default confinement (`no-new-privileges`, `label=type:container_t`, podman's `mask=`); others, including custom seccomp profiles and SELinux types, are dropped with a warning. `--env-file` reads a file such as `.devcontainer/devcontainer.env` under the same path rule as the project `.env`: a relative path is resolved against the project directory, a symlink with a relative target inside the project is followed, and a path that resolves outside the project, through an absolute symlink, or to a directory or a special file is ignored with a warning. `--env` and `-e` take only `KEY=VALUE` entries; a bare name or pattern is ignored with a warning, and `--pass-env NAME` passes a host value. `--env`, `-e`, and `--env-file` values for keys reserved for Enclave and for the proxy and TLS trust variables are dropped with a warning naming the key, as for `containerEnv` |
 | `remoteUser` | Honored for shell-only sessions; agent containers use the internal user unless `--use-remote-user` is set |
 | `dockerComposeFile`, `features`, `remoteEnv`, `updateRemoteUserUID` | Ignored with a warning |
 | `initializeCommand`, `onCreateCommand` | Ignored silently |

@@ -204,7 +204,7 @@ Start a session (`./bin/enclave --tool claude`) and check:
 | `python-dev` | Enabled | `black --version`, `ruff --version`, `pre-commit --version` |
 | `node-dev` | Enabled | `tsc --version`, `pnpm --version`; `type nvm` (its `feature-entrypoint.d` script loads nvm without activating a version) |
 | `devtools` | Enabled | `vim --version`, `rg --version` |
-| `theia-dev` | Opt-in | `pkg-config --modversion x11 xkbfile libsecret-1` |
+| `theia-dev` | Opt-in | `pkg-config --modversion x11 xkbfile libsecret-1`, `ldconfig -p \| grep libgtk-3.so.0`, `xvfb-run -a true` |
 | `gitlab-cli` | Opt-in | `glab --version` |
 | `golang-dev` | Opt-in | `go version`, `dlv version` |
 

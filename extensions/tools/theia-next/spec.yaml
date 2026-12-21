@@ -14,7 +14,8 @@ description: Theia Next (preview) desktop IDE attached to an enclave container
 sandbox:
   entrypoint: { run: [sleep, infinity] }
   configDir: .theia-ide-next
-  passthroughPaths: [deployedPlugins/]
+  skillsDir: .theia-ide-next/skills
+  passthroughPaths: [deployedPlugins/, skills/]
   statePaths:
     # Backend state that must survive the passthrough overlay, which rebuilds
     # the store on every start: extension data and storage, workspace data,

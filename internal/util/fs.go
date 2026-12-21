@@ -9,6 +9,7 @@ package util
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -75,4 +76,50 @@ func SyncDir(path string) error {
 		return err
 	}
 	return nil
+}
+
+// ErrSymlinkFile is what OpenRegularFile returns for a symlink it must not
+// follow.
+var ErrSymlinkFile = errors.New("file is a symlink")
+
+// OpenRegularFile opens name through an os.Root on dir when it is a regular
+// file. With followLinks, a symlink is followed while its relative target
+// stays inside dir; without, a symlink at name is ErrSymlinkFile. The type is
+// checked before the open, so a FIFO does not block it, and the opened file
+// must be the one that was checked. The caller closes it.
+func OpenRegularFile(dir string, name string, followLinks bool) (*os.File, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+
+	stat := root.Lstat
+	if followLinks {
+		stat = root.Stat
+	}
+	info, err := stat(name)
+	if err != nil {
+		return nil, err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return nil, ErrSymlinkFile
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("not a regular file: %s", name)
+	}
+
+	file, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	openedInfo, err := file.Stat()
+	if err == nil && !os.SameFile(info, openedInfo) {
+		err = fmt.Errorf("file changed while opening: %s", name)
+	}
+	if err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return file, nil
 }

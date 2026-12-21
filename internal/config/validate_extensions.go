@@ -189,7 +189,7 @@ func validateCommandsDir(kind model.ExtensionKind, name string, userDir string, 
 		}
 		result.Warnings = append(result.Warnings, fmt.Sprintf(
 			"%s %q: ignoring %s/%s (only %s/%s/ is read)",
-			kind.Label(), name, model.CommandsDirName, entry.Name(),
+			kind.Label(), name, model.CommandsDirName, util.DisplaySafe(entry.Name()),
 			model.CommandsDirName, model.CommandsHostDirName))
 	}
 }
@@ -228,13 +228,17 @@ func validateCommandExtensionTree(name string, userDir string, result *Extension
 }
 
 // hasExecutable reports whether dir holds a regular file, or a symlink to one,
-// with an executable bit: the files usercmd turns into verbs.
+// with an executable bit and a name usercmd accepts as a verb: the files
+// usercmd turns into verbs.
 func hasExecutable(dir string) bool {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return false
 	}
 	for _, entry := range entries {
+		if !util.IsCommandName(entry.Name()) {
+			continue
+		}
 		info, err := os.Stat(filepath.Join(dir, entry.Name()))
 		if err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0 {
 			return true
@@ -388,10 +392,10 @@ func validateBuiltInAllowlistInclude(allowlistsDir string, includePath string) e
 	}
 	info, err := os.Stat(resolved) // #nosec G703 -- resolved is confined to allowlistsDir by PathWithin above.
 	if err != nil {
-		return fmt.Errorf("fragment does not exist: %s", includePath)
+		return fmt.Errorf("fragment does not exist: %q", includePath)
 	}
 	if info.IsDir() {
-		return fmt.Errorf("fragment is a directory: %s", includePath)
+		return fmt.Errorf("fragment is a directory: %q", includePath)
 	}
 	return nil
 }

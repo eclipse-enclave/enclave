@@ -42,6 +42,10 @@ a verb. The shebang picks the interpreter, so any language works.
 - enclave's own flags go before the name and are limited to global flags, for
   example `enclave --verbose deploy`.
 - Symlinks are followed and may point anywhere; a broken link is warned about.
+- A file whose name contains a character Unicode does not class as
+  printable, such as a line break, tab or non-ASCII space, bytes that are not
+  UTF-8, or a character that renders as blank (U+115F, U+1160, U+2800, U+3164,
+  U+FFA0), is warned about and skipped.
 - The environment is inherited, plus `ENCLAVE_BIN` (the enclave binary),
   `ENCLAVE_PROJECT_ROOT` (the current project directory),
   `ENCLAVE_CONFIG_DIR` (`~/.config/enclave`), and `ENCLAVE_ALLOW_ROOT=1` when

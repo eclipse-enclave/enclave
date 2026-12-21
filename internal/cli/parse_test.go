@@ -1668,6 +1668,25 @@ func TestParseUserCommandHelpNamesContributingExtension(t *testing.T) {
 	}
 }
 
+// The extension and directory names in a verb's --help label print with their
+// control characters replaced.
+func TestParseUserCommandHelpLabelIsPrintable(t *testing.T) {
+	cmds := []usercmd.Command{
+		{Name: "deploy", Path: "/p\x1b[2K\r/deploy", Target: usercmd.TargetHost},
+		{Name: "vnc-viewer", Path: "/x/vnc\u202e/commands/host/vnc-viewer", Target: usercmd.TargetHost,
+			Extension: "vnc\u202e", ExtensionKind: model.KindFeature},
+	}
+	help := captureStdoutCmds(t, cmds, "--help")
+	if strings.ContainsAny(help, "\x1b\r\u202e") {
+		t.Fatalf("help carries control characters:\n%q", help)
+	}
+	for _, want := range []string{"User command (/p?[2K?/deploy)", "Host command from the vnc? feature extension (/x/vnc?/commands/host/vnc-viewer)"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("help is missing %q:\n%s", want, help)
+		}
+	}
+}
+
 // TestParseUserCommandCompletion pins that user command names autocomplete via
 // Cobra's __complete: the no-op Run on the stub makes IsAvailableCommand() true
 // so the name is offered.

@@ -451,6 +451,21 @@ func TestLoadProfileRejectsAbsoluteMemoryDir(t *testing.T) {
 	}
 }
 
+// A spec-declared path is quoted in the error, so a line break in it cannot
+// start another line of a validation report.
+func TestLoadProfileQuotesRejectedPath(t *testing.T) {
+	paths := setupProfileTestPaths(t, `{
+		"name": "tool",
+		"command": "tool",
+		"memory_dir": "/etc/memory\n  next row"
+	}`)
+
+	_, err := LoadProfile(paths, "tool")
+	if err == nil || !strings.Contains(err.Error(), `"/etc/memory\n  next row"`) || strings.Contains(err.Error(), "\n") {
+		t.Fatalf("LoadProfile() error = %v, want the path quoted on one line", err)
+	}
+}
+
 // profileFixture keeps validation test inputs concise and is projected onto a
 // spec.yaml document by setupProfileTestPaths.
 type profileFixture struct {

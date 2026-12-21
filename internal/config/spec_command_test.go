@@ -8,6 +8,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,5 +115,28 @@ func TestResolveCommandExtensionDirsHasNoBuiltin(t *testing.T) {
 	builtinDir, userDir := ResolveExtensionDirs(paths, model.KindCommand, "usage")
 	if builtinDir != "" || userDir != "" {
 		t.Fatalf("ResolveExtensionDirs = %q, %q, want nothing", builtinDir, userDir)
+	}
+}
+
+// usercmd skips a host command whose name has a non-printable or blank
+// character, so such a file alone does not make a command extension valid.
+func TestValidateCommandExtensionTreeIgnoresUnusableNames(t *testing.T) {
+	for _, name := range []string{"use\x1b[2K\rhidden", "use\u3164"} {
+		t.Run(fmt.Sprintf("%+q", name), func(t *testing.T) {
+			paths := newValidationPaths(t)
+			dir := writeCommandExtension(t, paths, usageCommandSpecYAML)
+			hostDir := filepath.Join(dir, model.CommandsDirName, model.CommandsHostDirName)
+			if err := os.Rename(filepath.Join(hostDir, "usage"), filepath.Join(hostDir, name)); err != nil {
+				t.Fatalf("rename: %v", err)
+			}
+
+			validation, err := ValidateExtensions(paths)
+			if err != nil {
+				t.Fatalf("ValidateExtensions: %v", err)
+			}
+			if !containsText(validation.Errors, "adds no command") {
+				t.Errorf("expected an error for a command extension without a usable command, got %v", validation.Errors)
+			}
+		})
 	}
 }

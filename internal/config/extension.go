@@ -88,6 +88,10 @@ func ResolveExtensionFile(paths model.Paths, kind model.ExtensionKind, name stri
 // extensionFileCandidates lists the paths ResolveExtensionFile searches, in its
 // precedence order: the user extension tree ahead of the built-in one.
 func extensionFileCandidates(paths model.Paths, kind model.ExtensionKind, name string, fileName string) []string {
+	if !util.IsDisplaySafe(name) {
+		// Not an extension, see IsExtensionDir.
+		return nil
+	}
 	builtinRoot, userRoot := ExtensionRoots(paths, kind)
 	candidates := make([]string, 0, 2)
 	for _, root := range []string{userRoot, builtinRoot} {
@@ -121,6 +125,9 @@ func toolSettingsTemplateName(toolName string, settingsFile string) (string, err
 	}
 	if strings.ContainsAny(templateName, `/\`) {
 		return "", fmt.Errorf("settings_file %q must not contain a path separator", settingsFile)
+	}
+	if !util.IsDisplaySafe(templateName) {
+		return "", fmt.Errorf("settings_file %q must not contain non-printable characters", settingsFile)
 	}
 	return templateName, nil
 }
@@ -167,6 +174,10 @@ func ResolveFeatureFile(paths model.Paths, featureName string, fileName string) 
 // its built-in directory and its user directory, each empty when it does not
 // exist. SourceLabel classifies the result.
 func ResolveExtensionDirs(paths model.Paths, kind model.ExtensionKind, name string) (builtinDir string, userDir string) {
+	if !util.IsDisplaySafe(name) {
+		// Not an extension, see IsExtensionDir.
+		return "", ""
+	}
 	builtinRoot, userRoot := ExtensionRoots(paths, kind)
 	if builtinRoot != "" {
 		if builtin := filepath.Join(builtinRoot, name); util.IsDir(builtin) {
@@ -388,9 +399,27 @@ func appendExtensionNames(dir string, names map[string]struct{}) error {
 // installer's own staging directories (.incoming-*, .replaced-*) and stray
 // dotfiles from being listed, loaded, validated, or scanned for host commands
 // as extensions, and extinstall.validExtensionName relies on it by refusing to
-// install under a dot-prefixed name.
+// install under a dot-prefixed name. Neither is a name with a non-printable
+// character: the name and the paths below it appear in listings, warnings and
+// errors, some of which keep their line breaks, and the installer never
+// creates such a directory. ExtensionDirNameWarning reports one.
 func IsExtensionDir(entry fs.DirEntry) bool {
+	return isExtensionDirCandidate(entry) && util.IsDisplaySafe(entry.Name())
+}
+
+func isExtensionDirCandidate(entry fs.DirEntry) bool {
 	return entry.IsDir() && !strings.HasPrefix(entry.Name(), ".")
+}
+
+// ExtensionDirNameWarning explains why entry, a directory of the extension root
+// root, is not read as an extension although it is not dot-prefixed: its name
+// contains a non-printable character. It is empty for every other entry.
+func ExtensionDirNameWarning(root string, entry fs.DirEntry) string {
+	if !isExtensionDirCandidate(entry) || util.IsDisplaySafe(entry.Name()) {
+		return ""
+	}
+	return fmt.Sprintf("skipping extension directory %q: its name contains non-printable characters",
+		filepath.Join(root, entry.Name()))
 }
 
 // extensionManifestState records which optional extension-level fields were

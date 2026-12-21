@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"sort"
+
+	"enclave/internal/util"
 )
 
 // maxChangedFilesShown bounds how many changed paths update prints before
@@ -69,7 +71,7 @@ func printChangedFiles(w io.Writer, changes []changedFile) {
 	_, _ = fmt.Fprintf(w, "%s%d file(s) changed:\n", bodyIndent, len(changes))
 	shown := changes[:min(len(changes), maxChangedFilesShown)]
 	for _, change := range shown {
-		_, _ = fmt.Fprintf(w, "%s  %-8s %s\n", bodyIndent, change.Status, change.Path)
+		_, _ = fmt.Fprintf(w, "%s  %-8s %s\n", bodyIndent, change.Status, util.DisplaySafe(change.Path))
 	}
 	if remaining := len(changes) - len(shown); remaining > 0 {
 		_, _ = fmt.Fprintf(w, "%s  … and %d more\n", bodyIndent, remaining)

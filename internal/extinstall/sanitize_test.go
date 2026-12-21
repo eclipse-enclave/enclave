@@ -8,6 +8,7 @@
 package extinstall
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -117,6 +118,36 @@ func TestCopyExtensionTreeRejectsSymlink(t *testing.T) {
 	if !strings.Contains(err.Error(), "leak") {
 		t.Fatalf("error does not name the offending path: %v", err)
 	}
+}
+
+// Entry names are printed in summaries, warnings and --help, and a host
+// command's name becomes a verb, so a name that does not print as written is
+// refused. Letters from any script are printable and stay accepted.
+func TestCopyExtensionTreeRejectsNamesWithControlCharacters(t *testing.T) {
+	for _, name := range []string{"a\x1b[2Kb", "a\rb", "a\nb", "a\tb", "a\x7fb", "a\u009bb", "a\u202eb", "a\u200bb", "a\u00a0b"} {
+		t.Run(fmt.Sprintf("%q", name), func(t *testing.T) {
+			src := t.TempDir()
+			dst := filepath.Join(t.TempDir(), "out")
+			writeFixture(t, filepath.Join(src, "spec.yaml"), "x\n", 0o644)
+			writeFixture(t, filepath.Join(src, "commands", "host", name), "#!/bin/sh\n", 0o755)
+
+			err := copyExtensionTree(src, dst, defaultLimits())
+			if err == nil {
+				t.Fatal("copyExtensionTree accepted the name")
+			}
+			if want := fmt.Sprintf("refusing %q: file names must be valid UTF-8 and contain only printable Unicode characters", filepath.Join("commands", "host", name)); !strings.Contains(err.Error(), want) {
+				t.Fatalf("error = %q, want it to contain %q", err, want)
+			}
+		})
+	}
+	t.Run("printable names", func(t *testing.T) {
+		src := t.TempDir()
+		dst := filepath.Join(t.TempDir(), "out")
+		writeFixture(t, filepath.Join(src, "docs", "café ✓ 日本.md"), "x\n", 0o644)
+		if err := copyExtensionTree(src, dst, defaultLimits()); err != nil {
+			t.Fatalf("copyExtensionTree: %v", err)
+		}
+	})
 }
 
 func TestCopyExtensionTreeEnforcesFileCap(t *testing.T) {

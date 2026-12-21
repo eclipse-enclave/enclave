@@ -218,20 +218,21 @@ func compactSpecArgs(args []string) []string {
 
 // cleanRelativeConfigPath rejects a spec-declared path that does not name a
 // concrete location below the directory it is relative to, and returns the
-// cleaned form of one that does.
+// cleaned form of one that does. The error quotes the path, which comes from
+// the spec and may hold any character.
 func cleanRelativeConfigPath(path string) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("path is empty")
 	}
 	if filepath.IsAbs(path) || strings.HasPrefix(path, "/") {
-		return "", fmt.Errorf("path must be relative: %s", path)
+		return "", fmt.Errorf("path must be relative: %q", path)
 	}
 	if util.HasPathTraversal(path) {
-		return "", fmt.Errorf("path contains traversal: %s", path)
+		return "", fmt.Errorf("path contains traversal: %q", path)
 	}
 	cleaned := filepath.Clean(path)
 	if cleaned == "." {
-		return "", fmt.Errorf("path resolves to current directory: %s", path)
+		return "", fmt.Errorf("path resolves to current directory: %q", path)
 	}
 	return cleaned, nil
 }

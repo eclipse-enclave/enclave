@@ -16,6 +16,7 @@ import (
 
 	"enclave/internal/config"
 	"enclave/internal/model"
+	"enclave/internal/util"
 )
 
 // maxCandidateDepth bounds how deep a spec document may sit below the
@@ -87,6 +88,14 @@ func classify(repoDir string, candidates []candidate) []classified {
 	entries := make([]classified, 0, len(candidates))
 	for _, cand := range candidates {
 		entry := classified{candidate: cand}
+		// The directory's path appears in this candidate's messages, some of
+		// which keep their line breaks, and the copy refuses such a name
+		// anyway. Quoting keeps this message on one line.
+		if !util.IsDisplaySafe(cand.Dir) {
+			entry.Skip = fmt.Sprintf("path %q contains non-printable characters", cand.Dir)
+			entries = append(entries, entry)
+			continue
+		}
 		summary, err := config.SummarizeSpecDir(filepath.Join(repoDir, filepath.FromSlash(cand.Dir)))
 		if err != nil {
 			entry.Skip = fmt.Sprintf("cannot read %s: %v", config.SpecFilename, err)

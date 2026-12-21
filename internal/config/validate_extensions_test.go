@@ -8,6 +8,7 @@
 package config
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -94,6 +95,26 @@ func TestValidateExtensionsUnsupportedCommandsSubdirWarns(t *testing.T) {
 	}
 	if len(validation.Errors) != 0 {
 		t.Fatalf("unexpected errors: %v", validation.Errors)
+	}
+}
+
+func TestValidateExtensionsCommandsEntryNameOnOneLine(t *testing.T) {
+	paths := newValidationPaths(t)
+	createValidToolExtension(t, paths.ToolsDir, "claude")
+	writeValidationFile(t, filepath.Join(paths.UserToolsDir, "claude",
+		model.CommandsDirName, "unused\x1b[2K\rrow\nnext", "x"), "#!/bin/sh\n")
+
+	validation, err := ValidateExtensions(paths)
+	if err != nil {
+		t.Fatalf("ValidateExtensions: %v", err)
+	}
+	if !containsText(validation.Warnings, "ignoring commands/unused?[2K?row?next (") {
+		t.Fatalf("warnings = %q", validation.Warnings)
+	}
+	for _, warning := range validation.Warnings {
+		if strings.ContainsAny(warning, "\n\r\x1b") {
+			t.Errorf("warning carries control characters: %q", warning)
+		}
 	}
 }
 
@@ -395,4 +416,51 @@ func containsText(items []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// A directory whose name has a non-printable character is not an extension: it
+// is neither listed nor loaded nor validated, so its name and the paths below
+// it never reach a message. usercmd discovery reports it.
+func TestExtensionDirWithControlCharactersIsSkipped(t *testing.T) {
+	paths := newValidationPaths(t)
+	name := "demo\n  next row"
+	writeValidationFile(t, filepath.Join(paths.UserFeaturesDir, name, SpecFilename),
+		"schemaVersion: \"2\"\nkind: mixin\nname: demo\n")
+	writeValidationFile(t, filepath.Join(paths.UserFeaturesDir, "sound", SpecFilename),
+		"schemaVersion: \"1\"\nkind: mixin\nname: sound\n")
+
+	validation, err := ValidateExtensions(paths)
+	if err != nil {
+		t.Fatalf("ValidateExtensions: %v", err)
+	}
+	if len(validation.Errors) != 0 || len(validation.Warnings) != 0 {
+		t.Fatalf("expected no findings, got %+v", validation)
+	}
+	names, err := ListExtensionDirNames(paths, model.KindFeature)
+	if err != nil {
+		t.Fatalf("ListExtensionDirNames: %v", err)
+	}
+	if strings.Join(names, ",") != "sound" {
+		t.Errorf("ListExtensionDirNames = %q, want only sound", names)
+	}
+	if _, userDir := ResolveExtensionDirs(paths, model.KindFeature, name); userDir != "" {
+		t.Errorf("ResolveExtensionDirs found %q", userDir)
+	}
+	if _, err := LoadExtension(paths, model.KindFeature, name); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("LoadExtension error = %v, want not exist", err)
+	}
+
+	entries, err := os.ReadDir(paths.UserFeaturesDir)
+	if err != nil {
+		t.Fatalf("ReadDir: %v", err)
+	}
+	var warnings []string
+	for _, entry := range entries {
+		if warning := ExtensionDirNameWarning(paths.UserFeaturesDir, entry); warning != "" {
+			warnings = append(warnings, warning)
+		}
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], `demo\n  next row`) || strings.Contains(warnings[0], "\n") {
+		t.Errorf("warnings = %q, want one naming the directory on one line", warnings)
+	}
 }

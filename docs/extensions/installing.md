@@ -128,6 +128,27 @@ diff also catches changes that keep the shape: `commands.install` and
 `commands.startup` by command text, `environment.variables` by value, and
 `commands.initFiles` by mode and content digest.
 
+The summary, the diff, `list`, `validate-extensions`, warnings and error
+messages print text taken from the extension (spec values, allowlist lines,
+provenance) with every non-printable character replaced by `?`. Non-printable
+means a character Unicode does not class as printable, or bytes that are not
+UTF-8: controls such as ANSI escape sequences, carriage returns and line
+breaks, format characters such as bidirectional overrides, and spaces other
+than U+0020. Each value then prints as plain text on the row it belongs to.
+Printable characters that render as blank, such as U+3164, and combining
+marks print unchanged. Error messages keep their line
+breaks, so the names and paths in them are kept to one line. File names with
+non-printable characters, and host command names with blank ones, are refused
+at install time (see [Limits](#limits)). In a directory placed by hand they
+print the same way, except that such a host command is skipped and does not
+count toward `validate-extensions`, and an extension directory with a
+non-printable name is not read as an extension at all; each is skipped with a
+warning.
+`--json` output keeps the original values: the encoder writes C0 controls such
+as ESC and CR as `\u` sequences, but DEL, C1 controls and bidirectional
+overrides stay literal, so read it with a JSON parser instead of printing it to
+a terminal.
+
 ### Auditing host commands
 
 Under `--json`, the `add`/`update`/`remove` envelope carries host commands in
@@ -264,9 +285,14 @@ an extension is checked out in full.
   a build-context path, and part of the generated Dockerfile.
 - User-global root only; project-local extensions are never loaded
   ([Extension sources](README.md#extension-sources)).
-- At most 1000 files and 10 MiB. Symlinks, other non-regular files, and paths
-  escaping the destination are rejected by name. The spec is read first, under
-  the same rules plus a 1 MiB cap; a symlinked spec is reported as unusable.
+- At most 1000 files and 10 MiB. Symlinks, other non-regular files, paths
+  leaving the destination, and file or directory names with
+  [non-printable](#capability-summary) characters (line breaks, tabs, ANSI
+  control sequences, bidirectional overrides, non-ASCII spaces) or bytes that
+  are not UTF-8 are rejected by name, as are host command names with a blank
+  character (U+115F, U+1160, U+2800, U+3164, U+FFA0). The spec is read
+  first, under the same rules plus a 1 MiB cap; a symlinked spec is reported
+  as unusable.
 - A `go/` directory is copied but never compiled in
   ([Go code](README.md#go-code-tools-only)).
 - No registry, index, or signature verification: trust is whatever you extend

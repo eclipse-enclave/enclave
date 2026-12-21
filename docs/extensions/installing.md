@@ -266,6 +266,18 @@ the user extension root.
 
 `git` must be on `PATH`; there is no other transport.
 
+Git runs in a new temporary directory, so the repository you run Enclave in does
+not affect a fetch. Of the `GIT_*` variables in your environment, only
+`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, and `GIT_CONFIG_NOSYSTEM` are kept;
+others such as `GIT_DIR`, `GIT_SSH_COMMAND`, or `GIT_SSL_CAINFO` are dropped.
+Your system and global Git config apply: set `core.sshCommand`,
+`http.sslCAInfo`, `url.<base>.insteadOf`, or a credential helper there. A
+relative path in `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_SYSTEM` is taken from the
+directory you run Enclave in, also in a subdirectory of a repository, where Git
+itself would take it from the top of the work tree. An askpass program set
+through `GIT_ASKPASS`, as some editors do for their terminals, is not used; set
+`core.askPass` in the global config instead.
+
 A fetch is blobless, shallow, and single-ref (`--filter=blob:none --depth 1`),
 with a sparse checkout of the installed directories. Each step falls back
 independently on failure, without probing the server version:

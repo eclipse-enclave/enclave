@@ -70,15 +70,22 @@ func TestGitFetcherEnvGovernsTerminalPrompts(t *testing.T) {
 	t.Setenv("GIT_TERMINAL_PROMPT", "1")
 	t.Setenv("GIT_ASKPASS", "/usr/bin/some-dialog")
 
+	envOf := func(f *gitFetcher) []string {
+		env, err := f.env(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return env
+	}
 	quiet := &gitFetcher{git: "git"}
 	for _, want := range []string{"GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS="} {
-		if !slices.Contains(quiet.env(), want) {
+		if !slices.Contains(envOf(quiet), want) {
 			t.Errorf("%s missing: git may still ask for credentials in a run that cannot answer", want)
 		}
 	}
 	asking := &gitFetcher{git: "git", allowPrompts: true}
 	for _, unwanted := range []string{"GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS="} {
-		if slices.Contains(asking.env(), unwanted) {
+		if slices.Contains(envOf(asking), unwanted) {
 			t.Errorf("%s set: a user cannot answer a question git never asks", unwanted)
 		}
 	}

@@ -49,9 +49,10 @@ func mustResolve(t *testing.T, r runner, in string) *Result {
 
 func TestResolveUncommitted(t *testing.T) {
 	r := &fakeRunner{t: t, out: map[string]string{
-		"git rev-parse --verify --quiet HEAD^{commit}": "headsha\n",
-		"git diff --name-status -z HEAD --":            "M\x00foo.go\x00A\x00bar.go\x00D\x00old.go\x00",
-		"git diff HEAD --":                             "diff --git a/foo.go b/foo.go\n",
+		"git rev-parse --verify --quiet HEAD^{commit}":                                 "headsha\n",
+		"git diff --name-status -z HEAD --":                                            "M\x00foo.go\x00A\x00bar.go\x00D\x00old.go\x00",
+		"git diff --name-only --no-renames -z HEAD -- :(attr:!filter) :(attr:-filter)": "foo.go\x00bar.go\x00old.go\x00",
+		"git diff HEAD -- :(attr:!filter) :(attr:-filter)":                             "diff --git a/foo.go b/foo.go\n",
 	}}
 	res := mustResolve(t, r, "")
 
@@ -348,10 +349,11 @@ func TestParseNameStatusQuoted(t *testing.T) {
 func TestParseNameStatusPreservesSpaces(t *testing.T) {
 	// -z output carries paths verbatim: leading and trailing spaces are part of
 	// the file name, not formatting.
-	got := parseNameStatus("M\x00 lead.go\x00A\x00trail.go \x00")
+	got := parseNameStatus("M\x00 lead.go\x00A\x00trail.go \x00M\x00\"quoted.go\"\x00")
 	assertFiles(t, got, []File{
 		{Path: " lead.go", Status: "modified"},
 		{Path: "trail.go ", Status: "added"},
+		{Path: `"quoted.go"`, Status: "modified"},
 	})
 }
 

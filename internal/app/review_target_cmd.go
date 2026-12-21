@@ -11,6 +11,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"enclave/internal/logx"
@@ -31,7 +34,11 @@ func runReviewTarget(dir, target string) int {
 		logx.Errorf("%v", err)
 		return 1
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), reviewTargetTimeout)
+	// SIGINT and SIGTERM cancel the context instead of ending the process, so
+	// Resolve returns and removes its private git directory.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, reviewTargetTimeout)
 	defer cancel()
 	res, err := reviewtarget.Resolve(ctx, dir, t)
 	if err != nil {

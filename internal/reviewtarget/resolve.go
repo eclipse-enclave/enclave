@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net/url"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -25,23 +26,48 @@ type runner interface {
 	run(ctx context.Context, name string, args ...string) (string, error)
 }
 
-// execRunner runs commands for real, rooted at dir.
-type execRunner struct{ dir string }
+// execRunner runs commands for real, rooted at dir. Git commands run through
+// git, a private git directory for the repository.
+type execRunner struct {
+	dir string
+	git *privateGitDir
+}
 
 func (r *execRunner) run(ctx context.Context, name string, args ...string) (string, error) {
+	label := commandLabel(name, args)
+	if name != "git" {
+		return runCommand(ctx, r.dir, nil, label, name, args)
+	}
+	if r.git == nil {
+		return "", fmt.Errorf("%s: no git directory prepared", label)
+	}
+	// Git prints paths relative to the top of the work tree, and they are
+	// passed back to check-attr and as pathspecs, which read them relative to
+	// the working directory.
+	dir := r.dir
+	if r.git.workTree != "" {
+		dir = r.git.workTree
+	}
+	return runCommand(ctx, dir, r.git.env, label, name, readOnlyGitArgs(args))
+}
+
+// runCommand runs name with args in dir and returns its stdout. A nil env
+// inherits the process environment; label names the command in errors.
+func runCommand(ctx context.Context, dir string, env []string, label, name string, args []string) (string, error) {
 	// #nosec G204 -- name is a fixed binary (git or gh); ref and PR-number args
 	// are validated (no leading '-', PR number is a positive int) and passed as
 	// separate argv entries, so they cannot inject options or shell syntax.
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = r.dir
+	cmd.Dir = dir
+	cmd.Env = env
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
-			return stdout.String(), fmt.Errorf("%s: %s: %w", commandLabel(name, args), msg, err)
+			return stdout.String(), fmt.Errorf("%s: %s: %w", label, msg, err)
 		}
-		return stdout.String(), fmt.Errorf("%s: %w", commandLabel(name, args), err)
+		return stdout.String(), fmt.Errorf("%s: %w", label, err)
 	}
 	return stdout.String(), nil
 }
@@ -56,7 +82,26 @@ func commandLabel(name string, args []string) string {
 // Resolve resolves t against the git repository at dir, shelling out to git and,
 // for pull requests, gh.
 func Resolve(ctx context.Context, dir string, t Target) (*Result, error) {
-	return resolve(ctx, &execRunner{dir: dir}, t)
+	// Paths derived from dir are used from other working directories.
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	r := &execRunner{dir: dir}
+	// Pull requests are resolved through gh alone.
+	if t.Kind != KindPR {
+		parent, err := privateGitParent()
+		if err != nil {
+			return nil, err
+		}
+		git, err := openPrivateGitDir(ctx, dir, parent)
+		if err != nil {
+			return nil, err
+		}
+		defer git.remove()
+		r.git = git
+	}
+	return resolve(ctx, r, t)
 }
 
 func resolve(ctx context.Context, r runner, t Target) (*Result, error) {
@@ -83,7 +128,21 @@ func resolveUncommitted(ctx context.Context, r runner) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	diff, err := r.run(ctx, "git", "diff", "HEAD", "--")
+	files := parseNameStatus(nameStatus)
+	// Files with a filter attribute, such as Git LFS, can only be compared
+	// after running the filter, which review-target never does. The diff
+	// takes only paths whose filter attribute is unspecified or unset, and
+	// every other changed file is listed as filtered. Two fixed attribute
+	// pathspecs keep the command line short however many files change.
+	unfiltered := []string{"--", ":(attr:!filter)", ":(attr:-filter)"}
+	// Without rename detection both paths of a pair are listed, so a deleted
+	// file that the diff pairs with another is not taken for filtered.
+	compared, err := r.run(ctx, "git", append([]string{"diff", "--name-only", "--no-renames", "-z", "HEAD"}, unfiltered...)...)
+	if err != nil {
+		return nil, err
+	}
+	markFilteredFiles(files, compared)
+	diff, err := r.run(ctx, "git", append([]string{"diff", "HEAD"}, unfiltered...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -93,9 +152,23 @@ func resolveUncommitted(ctx context.Context, r runner) (*Result, error) {
 		RequestedRef: "uncommitted",
 		EffectiveRef: "uncommitted",
 		Head:         head,
-		Files:        parseNameStatus(nameStatus),
+		Files:        files,
 		Diff:         diff,
 	}, nil
+}
+
+// markFilteredFiles gives the files whose paths are not in compared, the
+// NUL-separated output of git diff --name-only -z, the status "filtered".
+func markFilteredFiles(files []File, compared string) {
+	paths := map[string]bool{}
+	for _, path := range strings.Split(compared, "\x00") {
+		paths[path] = true
+	}
+	for i, f := range files {
+		if !paths[f.Path] {
+			files[i].Status = "filtered"
+		}
+	}
 }
 
 func resolveRef(ctx context.Context, r runner, t Target) (*Result, error) {
@@ -396,8 +469,9 @@ func parseNameStatusNUL(out string) []File {
 			path = fields[i]
 			i++
 		}
+		// -z output carries paths verbatim, without C-style quoting.
 		files = append(files, File{
-			Path:   decodeGitPath(path),
+			Path:   path,
 			Status: statusFromCode(code),
 		})
 	}

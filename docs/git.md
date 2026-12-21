@@ -90,3 +90,39 @@ their work:
 > `--project-mount readonly`, without writable aliases, when Git metadata must
 > not change; linked-worktree metadata also follows the read-only project
 > mount.
+
+### Review targets
+
+`enclave review-target` reads the repository through a temporary Git
+directory under Enclave's state directory, which sessions do not mount unless
+`--allow-sensitive-mounts` is given. It stops with an error if that directory
+would be inside the reviewed repository or cannot be created. The reviewed
+work tree is the directory that holds the `.git` entry; `core.worktree` is
+ignored.
+
+- From Git config it reads only the repository format and checkout settings
+  such as `core.filemode` and `core.autocrlf`: from your system and global
+  config, the repository's config and, when `extensions.worktreeConfig` is
+  enabled, the worktree's `config.worktree`, with the usual precedence.
+  `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM` choose
+  the system and global files as for your own Git, except that a relative
+  path in `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_SYSTEM` is always taken from the
+  directory you run Enclave in; Git takes it from the top of the work tree
+  when run in a subdirectory of one. It does not follow
+  includes in any of these files, refuses repository extensions it does not
+  know, and ignores other `GIT_*` variables.
+- Its diffs never run filters, external diff, textconv or fsmonitor commands
+  or hooks, do not write the repository's index, and skip changes inside
+  submodule working trees.
+- An uncommitted change to a file with a `filter` attribute, such as Git LFS
+  or git-crypt, is listed with the status `filtered` and no diff, because its
+  content could only be compared by running the filter. That holds for new,
+  deleted and renamed files, and for files that were touched but not changed.
+  An attribute that is unset (`-filter`) or unspecified (`!filter`) is no
+  filter; a filter driver of any name, `unset` included, is.
+  A file renamed between a path with a `filter` attribute and one without is
+  listed under its new path, and the diff shows only the path without the
+  attribute, as a new or deleted file, or paired by Git with another changed
+  file as a rename.
+- Missing objects of a partial clone are not fetched: the review stops with
+  an error naming the missing object.

@@ -86,18 +86,26 @@ and environment files first:
   reserved `PROJECT_DIR`, `HOST_PROJECT_DIR`, `TOOL`, and `ENCLAVE_*` keys,
   which are ignored with a warning naming the key and its source. Devcontainer
   `containerEnv` and `runArgs` environment values follow the same rule.
+- A devcontainer `runArgs` `--env` or `-e` entry has to carry its value
+  (`KEY=VALUE`). A bare name or pattern is ignored with a warning, so the
+  repository cannot select host environment variables this way.
 - The project `.env` has to resolve to a regular file inside the project
   directory. A symlink with a relative target inside the project is followed.
   A `.env` that resolves outside the project, through an absolute symlink, or
   to a directory or a special file is ignored with a warning.
-- The project `.env` is repository content, so Enclave does not take the
-  proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `FTP_PROXY`, `ALL_PROXY`,
-  `NO_PROXY`) or the TLS trust variables (`SSL_CERT_FILE`, `SSL_CERT_DIR`,
-  `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`,
-  `GIT_SSL_CAINFO`) from it, in upper or lower case, with or without the
-  gateway. Set them in the host environment and pass them with `--pass-env`.
+- The project `.env` and the devcontainer `containerEnv` and `runArgs`
+  environment values (`--env`, `-e`, `--env-file`) are repository content, so
+  Enclave does not take the proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`,
+  `FTP_PROXY`, `ALL_PROXY`, `NO_PROXY`) or the TLS trust variables
+  (`SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`,
+  `NODE_EXTRA_CA_CERTS`, `GIT_SSL_CAINFO`) from them, in upper or lower case,
+  with or without the gateway; each is ignored with a warning naming the key.
+  Set them in the host environment and pass them with `--pass-env`.
   Tool settings, including a tool's own project configuration, can still
   choose their own proxy and certificates.
+- A devcontainer `runArgs` `--env-file` has to resolve to a regular file
+  inside the project directory, as the project `.env` does. See
+  [run arguments](../tools.md#devcontainer-support).
 - Devcontainer mode reads the project's `devcontainer.json`; filtered mounts,
   [run arguments](../tools.md#devcontainer-support), and lifecycle commands
   still shape the container. Its Dockerfile, ignore files, and build context
@@ -174,7 +182,9 @@ rule are stored as sent. See [Full capture](../networking.md#full-capture).
 ## Secrets
 
 - Host environment variables pass only when an extension declares them or
-  `--pass-env` selects them.
+  `--pass-env` selects them. Devcontainer `${localEnv:NAME}` expands only a
+  short list of non-secret session variables; see
+  [devcontainer support](../tools.md#devcontainer-support).
 - Credentials with an HTTP release rule appear as placeholders; the gateway
   releases the real value only in the configured header to matching HTTPS
   hosts ([API keys](../auth.md#api-keys)). Credential files and secrets without

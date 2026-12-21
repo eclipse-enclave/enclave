@@ -69,6 +69,21 @@ func IsReservedEnvKey(key string) bool {
 	return strings.HasPrefix(key, EnvPrefix)
 }
 
+// IsProxyOrTLSTrustEnvKey reports whether key, in upper or lower case, names a
+// proxy setting or a TLS trust path. The project .env and devcontainer
+// configuration are repository content, so these are not taken from them,
+// whether or not the gateway runs: the user passes them from the host
+// environment with --pass-env.
+func IsProxyOrTLSTrustEnvKey(key string) bool {
+	switch strings.ToUpper(key) {
+	case "HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY",
+		"SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
+		"NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO":
+		return true
+	}
+	return false
+}
+
 // FilterReservedEnv splits KEY=VALUE entries into those Enclave may pass on
 // and the keys it must drop because IsReservedEnvKey reserves them.
 func FilterReservedEnv(values []string) (kept []string, dropped []string) {

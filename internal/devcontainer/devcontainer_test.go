@@ -305,79 +305,37 @@ func TestMapDevcontainerFeatureUnknown(t *testing.T) {
 }
 
 func TestExpandVarsLocalEnvAllowsSafeNames(t *testing.T) {
-	t.Setenv("HOME", "/home/tester")
-	t.Setenv("USER", "tester")
-	t.Setenv("LANG", "en_US.UTF-8")
-
 	project := model.Project{RealDir: "/tmp/proj", Dir: "/workspace/project"}
-
-	tests := map[string]struct {
-		input string
-		want  string
-	}{
-		"home":  {"${localEnv:HOME}", "/home/tester"},
-		"user":  {"${localEnv:USER}", "tester"},
-		"lang":  {"${localEnv:LANG}", "en_US.UTF-8"},
-		"mixed": {"prefix-${localEnv:USER}-suffix", "prefix-tester-suffix"},
-	}
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			if got := expandVars(tc.input, project, "/workspace/project", true); got != tc.want {
-				t.Fatalf("expandVars(%q) = %q, want %q", tc.input, got, tc.want)
-			}
-		})
+	for _, name := range []string{"HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "COLORTERM", "PATH"} {
+		t.Setenv(name, "session-value")
+		if got := expandVars("prefix-${localEnv:"+name+"}-suffix", project, "/workspace/project", true); got != "prefix-session-value-suffix" {
+			t.Fatalf("expandVars(%s) = %q, want it expanded", name, got)
+		}
 	}
 }
 
-func TestExpandVarsLocalEnvBlocksCredentialNames(t *testing.T) {
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "AKIA-secret")
-	t.Setenv("GITHUB_TOKEN", "ghp_secret")
-	t.Setenv("OPENAI_API_KEY", "sk-secret")
-	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-secret")
-	t.Setenv("MY_SECRET", "hunter2")
-	t.Setenv("SOME_PASSWORD", "hunter2")
-	t.Setenv("SSH_AUTH_SOCK", "/tmp/ssh.sock")
-	t.Setenv("KUBECONFIG", "/home/tester/.kube/config")
-
+func TestExpandVarsLocalEnvBlocksOtherNames(t *testing.T) {
 	project := model.Project{RealDir: "/tmp/proj", Dir: "/workspace/project"}
-
-	blocked := []string{
-		"${localEnv:AWS_SECRET_ACCESS_KEY}",
-		"${localEnv:GITHUB_TOKEN}",
-		"${localEnv:OPENAI_API_KEY}",
-		"${localEnv:ANTHROPIC_API_KEY}",
-		"${localEnv:MY_SECRET}",
-		"${localEnv:SOME_PASSWORD}",
-		"${localEnv:SSH_AUTH_SOCK}",
-		"${localEnv:KUBECONFIG}",
-	}
-	for _, in := range blocked {
-		t.Run(in, func(t *testing.T) {
-			if got := expandVars(in, project, "/workspace/project", true); got != "" {
-				t.Fatalf("expandVars(%q) = %q, want empty", in, got)
-			}
-		})
-	}
-}
-
-func TestExpandVarsLocalEnvCaseInsensitive(t *testing.T) {
-	t.Setenv("my_token", "leak-me")
-
-	project := model.Project{RealDir: "/tmp/proj", Dir: "/workspace/project"}
-
-	if got := expandVars("${localEnv:my_token}", project, "/workspace/project", true); got != "" {
-		t.Fatalf("expected lowercase _token to be blocked, got %q", got)
+	for _, name := range []string{
+		"AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "ANTHROPIC_API_KEY", "SSH_AUTH_SOCK", "KUBECONFIG",
+		"PGPASSWORD", "DATABASE_URL", "MYSQL_PWD", "SENTRY_DSN", "ARBITRARY", "my_token", "home", "PATH_EXTRA",
+	} {
+		t.Setenv(name, "host-value")
+		if got := expandVars("${localEnv:"+name+"}", project, "/workspace/project", true); got != "" {
+			t.Fatalf("expandVars(%s) = %q, want empty", name, got)
+		}
 	}
 }
 
 func TestExpandVarsLocalEnvUnsetExpandsEmpty(t *testing.T) {
-	if err := os.Unsetenv("ENCLAVE_TEST_UNSET"); err != nil {
+	t.Setenv("TZ", "")
+	if err := os.Unsetenv("TZ"); err != nil {
 		t.Fatalf("unset env: %v", err)
 	}
 
 	project := model.Project{RealDir: "/tmp/proj", Dir: "/workspace/project"}
 
-	if got := expandVars("${localEnv:ENCLAVE_TEST_UNSET}", project, "/workspace/project", true); got != "" {
+	if got := expandVars("${localEnv:TZ}", project, "/workspace/project", true); got != "" {
 		t.Fatalf("expected unset var to expand to empty, got %q", got)
 	}
 }
@@ -426,27 +384,6 @@ func TestExpandArgsRejectsLocalEnv(t *testing.T) {
 	for _, a := range got {
 		if strings.Contains(a, "/home/tester") || strings.Contains(a, "postgres://") || strings.Contains(a, "tester") {
 			t.Fatalf("expected localEnv NOT to expand in runArgs, got %q (full: %v)", a, got)
-		}
-	}
-}
-
-func TestIsLocalEnvNameAllowed(t *testing.T) {
-	allowed := []string{"HOME", "USER", "LANG", "PATH", "TERM", "TZ"}
-	for _, name := range allowed {
-		if !isLocalEnvNameAllowed(name) {
-			t.Errorf("expected %q to be allowed", name)
-		}
-	}
-	denied := []string{
-		"AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "OPENAI_API_KEY",
-		"ANTHROPIC_API_KEY", "MY_SECRET", "SOME_PASSWORD",
-		"NPM_TOKEN", "PYPI_TOKEN", "DOCKER_AUTH_CONFIG",
-		"SSH_AUTH_SOCK", "KUBECONFIG",
-		"my_token", "lower_secret",
-	}
-	for _, name := range denied {
-		if isLocalEnvNameAllowed(name) {
-			t.Errorf("expected %q to be denied", name)
 		}
 	}
 }

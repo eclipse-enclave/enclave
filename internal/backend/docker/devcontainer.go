@@ -8,8 +8,10 @@
 package docker
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"enclave/internal/backend"
@@ -86,19 +88,25 @@ func (b *Backend) applyDevcontainerValueArg(arg string, args []string, i *int, s
 
 var devcontainerRunArgHandlers = []devcontainerRunArgHandler{
 	{long: "--env", short: "-e", apply: func(_ *Backend, arg, value string, config *dockercmd.ContainerConfig, _ *dockercmd.HostConfig) {
-		if requireRunArgValue(arg, value) {
-			config.Env = append(config.Env, filterDevcontainerEnv("--env", []string{value})...)
+		if !requireRunArgValue(arg, value) || len(filterDevcontainerEnv("--env", []string{value})) == 0 {
+			return
 		}
+		if !strings.Contains(value, "=") {
+			logx.Warnf("Ignoring devcontainer runArgs --env %q: only KEY=VALUE entries are applied; pass host variables with --pass-env", value)
+			return
+		}
+		config.Env = append(config.Env, value)
 	}},
-	{long: "--env-file", apply: func(_ *Backend, arg, value string, config *dockercmd.ContainerConfig, _ *dockercmd.HostConfig) {
+	{long: "--env-file", apply: func(b *Backend, arg, value string, config *dockercmd.ContainerConfig, _ *dockercmd.HostConfig) {
 		if !requireRunArgValue(arg, value) {
 			return
 		}
-		if envValues, err := util.ParseEnvFile(value); err != nil {
-			logx.Warnf("Failed to read devcontainer env file %s: %v", value, err)
-		} else {
-			config.Env = append(config.Env, filterDevcontainerEnv("--env-file", envValues)...)
+		envValues, err := readProjectEnvFile(b.opts.ProjectDir, value)
+		if err != nil {
+			logx.Warnf("Ignoring devcontainer runArgs --env-file %q: %v", value, err)
+			return
 		}
+		config.Env = append(config.Env, filterDevcontainerEnv("--env-file", envValues)...)
 	}},
 	{long: "--volume", short: "-v", apply: func(b *Backend, arg, value string, _ *dockercmd.ContainerConfig, hostConfig *dockercmd.HostConfig) {
 		b.applyDevcontainerRunMount(hostConfig, arg, "--volume", value, parseVolumeSpec)
@@ -180,12 +188,12 @@ func (b *Backend) applyDevcontainerRunMount(hostConfig *dockercmd.HostConfig, ar
 	if !requireRunArgValue(arg, value) {
 		return
 	}
-	parsed, err := parse(value, b.projectDir(), b.opts.Host.Home)
+	parsed, err := parse(value, b.opts.ProjectDir, b.opts.Host.Home)
 	if err != nil {
 		logx.Warnf("Invalid devcontainer %s spec %q: %v", strings.TrimPrefix(label, "--"), value, err)
 		return
 	}
-	if devcontainer.IsBlockedMount(parsed, b.projectDir()) {
+	if devcontainer.IsBlockedMount(parsed, b.opts.ProjectDir) {
 		logx.Warnf("devcontainer runArgs %s source %q is blocked for security; ignoring (only paths inside the project directory may be bind-mounted via devcontainer config)", label, parsed.Source)
 		return
 	}
@@ -193,8 +201,27 @@ func (b *Backend) applyDevcontainerRunMount(hostConfig *dockercmd.HostConfig, ar
 	hostConfig.Mounts = append(hostConfig.Mounts, dockerMount(parsed))
 }
 
-func (b *Backend) projectDir() string {
-	return strings.TrimSpace(b.opts.ProjectDir)
+// readProjectEnvFile reads an env file named in devcontainer runArgs. A
+// relative path is resolved against the project directory, and the file has to
+// resolve to a regular file inside it, as the project .env does.
+func readProjectEnvFile(projectDir string, path string) ([]string, error) {
+	name := path
+	if filepath.IsAbs(name) {
+		rel, err := filepath.Rel(projectDir, name)
+		if err != nil {
+			return nil, err
+		}
+		name = rel
+	}
+	if !filepath.IsLocal(name) {
+		return nil, errors.New("not inside the project directory")
+	}
+	file, err := util.OpenRegularFile(projectDir, name, true)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	return util.ParseEnvAssignments(file)
 }
 
 func requireRunArgValue(arg, value string) bool {
@@ -317,5 +344,12 @@ func filterDevcontainerEnv(flag string, values []string) []string {
 	for _, key := range dropped {
 		logx.Warnf("Ignoring devcontainer runArgs %s key %q: reserved for Enclave", flag, key)
 	}
-	return kept
+	return slices.DeleteFunc(kept, func(value string) bool {
+		key, _, _ := strings.Cut(value, "=")
+		if model.IsProxyOrTLSTrustEnvKey(key) {
+			logx.Warnf("Ignoring devcontainer runArgs %s key %q: proxy and TLS trust settings are not taken from devcontainer configuration", flag, key)
+			return true
+		}
+		return false
+	})
 }

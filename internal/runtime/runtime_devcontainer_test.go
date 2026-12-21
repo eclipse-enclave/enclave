@@ -18,6 +18,37 @@ import (
 	"enclave/internal/model"
 )
 
+func TestAddDevcontainerEnvDropsProxyAndTLSTrustKeys(t *testing.T) {
+	r := &Runtime{
+		devcontainer: &model.DevcontainerConfig{
+			ContainerEnv: map[string]string{
+				"HTTP_PROXY":      "project-value",
+				"all_proxy":       "project-value",
+				"GIT_SSL_CAINFO":  "project-value",
+				"ssl_cert_dir":    "project-value",
+				"NODE_ENV":        "development",
+				"PROXY_UNRELATED": "kept",
+			},
+		},
+	}
+	mounts := newMountAccumulator(nil, nil)
+	warnings := captureStderr(t, func() { r.addDevcontainerEnv(mounts) })
+	for _, key := range []string{"HTTP_PROXY", "all_proxy", "GIT_SSL_CAINFO", "ssl_cert_dir"} {
+		if envSliceHasKey(mounts.Env(), key) {
+			t.Fatalf("containerEnv %s reached the container: %v", key, mounts.Env())
+		}
+		if !strings.Contains(warnings, "Ignoring devcontainer containerEnv key \""+key+"\": proxy and TLS trust settings are not taken from devcontainer configuration") {
+			t.Fatalf("no warning names %s: %q", key, warnings)
+		}
+	}
+	if strings.Contains(warnings, "project-value") {
+		t.Fatalf("warning must not include dropped values: %q", warnings)
+	}
+	if !envSliceContainsKV(mounts.Env(), "NODE_ENV", "development") || !envSliceContainsKV(mounts.Env(), "PROXY_UNRELATED", "kept") {
+		t.Fatalf("ordinary containerEnv values were dropped: %v", mounts.Env())
+	}
+}
+
 func TestAddDevcontainerEnvOmitsRemoteUserInAgentMode(t *testing.T) {
 	r := &Runtime{
 		devcontainer: &model.DevcontainerConfig{

@@ -1389,6 +1389,10 @@ func (r *Runtime) addDevcontainerEnv(mounts *mountAccumulator) {
 				warnReservedEnvKeys("devcontainer containerEnv", []string{key})
 				continue
 			}
+			if model.IsProxyOrTLSTrustEnvKey(key) {
+				logx.Warnf("Ignoring devcontainer containerEnv key %q: proxy and TLS trust settings are not taken from devcontainer configuration", key)
+				continue
+			}
 			mounts.AddEnv(key, value)
 		}
 	}
@@ -1733,26 +1737,12 @@ func (r *Runtime) envFileValues() []string {
 	warnReservedEnvKeys("project .env", reserved)
 	return slices.DeleteFunc(kept, func(value string) bool {
 		key, _, _ := strings.Cut(value, "=")
-		if proxyOrTLSTrustEnvKey(key) {
+		if model.IsProxyOrTLSTrustEnvKey(key) {
 			logx.Warnf("Ignoring project .env key %q: proxy and TLS trust settings are not taken from the project .env", key)
 			return true
 		}
 		return false
 	})
-}
-
-// proxyOrTLSTrustEnvKey reports whether key, in upper or lower case, names a
-// proxy setting or a TLS trust path. The project .env is repository content,
-// so these are not taken from it, whether or not the gateway runs: the user
-// passes them from the host environment with --pass-env.
-func proxyOrTLSTrustEnvKey(key string) bool {
-	switch strings.ToUpper(key) {
-	case "HTTP_PROXY", "HTTPS_PROXY", "FTP_PROXY", "ALL_PROXY", "NO_PROXY",
-		"SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
-		"NODE_EXTRA_CA_CERTS", "GIT_SSL_CAINFO":
-		return true
-	}
-	return false
 }
 
 func warnReservedEnvKeys(source string, keys []string) {

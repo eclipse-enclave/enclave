@@ -806,37 +806,6 @@ func expandMounts(mounts mounts, project model.Project, workspaceFolder string) 
 	return out
 }
 
-// deniedLocalEnvPatterns lists fragments that are matched as case-insensitive
-// substrings against the requested ${localEnv:NAME} key. Any match causes the
-// expansion to fall through to the empty-string case, identical to "var not
-// set", to avoid leaking host-side credentials into the container env or
-// runArgs. The list intentionally errs toward over-blocking for credential-like
-// patterns; legitimate vars (HOME, USER, LANG, PATH, ...) are unaffected.
-var deniedLocalEnvPatterns = []string{
-	// Suffix-style fragments (credential-bearing names).
-	"_TOKEN", "_KEY", "_SECRET", "_PASSWORD", "_PASS",
-	"_CREDENTIAL", "_CREDENTIALS", "_APIKEY", "_API_KEY",
-	// Prefix-style fragments (cloud / registry / SDK env namespaces).
-	"AWS_", "GITHUB_", "OPENAI_", "ANTHROPIC_", "GOOGLE_", "GCP_",
-	"AZURE_", "DOCKER_", "NPM_TOKEN", "PYPI_", "CARGO_REGISTRY",
-	// Specific names that act as ambient auth handles.
-	"SSH_AUTH_SOCK", "KUBECONFIG",
-}
-
-// isLocalEnvNameAllowed reports whether ${localEnv:name} may be expanded.
-// Patterns in deniedLocalEnvPatterns are matched as case-insensitive substrings
-// against name (uppercased), so e.g. "MY_TOKEN" matches "_TOKEN" and is
-// blocked.
-func isLocalEnvNameAllowed(name string) bool {
-	upper := strings.ToUpper(name)
-	for _, pat := range deniedLocalEnvPatterns {
-		if strings.Contains(upper, pat) {
-			return false
-		}
-	}
-	return true
-}
-
 func expandVars(value string, project model.Project, workspaceFolder string, allowLocalEnv bool) string {
 	if value == "" {
 		return value
@@ -872,8 +841,12 @@ func expandVars(value string, project model.Project, workspaceFolder string, all
 				if !allowLocalEnv {
 					return warnAndEmpty(key, "is not allowed in this position")
 				}
-				if !isLocalEnvNameAllowed(key) {
-					return warnAndEmpty(key, "matches a credential-like pattern and is blocked")
+				// Only conventional non-secret session values expand, since no
+				// list of credential spellings is complete.
+				switch key {
+				case "HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "COLORTERM", "PATH":
+				default:
+					return warnAndEmpty(key, "is not an allowed host variable; pass host variables with --pass-env")
 				}
 				envValue, ok := os.LookupEnv(key)
 				if !ok {

@@ -124,6 +124,15 @@ checklist.
 
   See [Releases](docs/RELEASING.md) for how the notes are collected.
 
+## Review
+
+After you open a pull request, a PR steward moves it through the
+[review flow](docs/REVIEWING.md#review-flow). AI-powered tools may support
+the review, but a maintainer has to approve the PR. Open a draft to get
+early feedback on the approach before it is reviewed. The
+[review checklist](docs/REVIEWING.md#review-checklist) lists what reviewers
+check.
+
 ## Legal
 
 - Terms of use: this repository is subject to the

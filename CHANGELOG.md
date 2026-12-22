@@ -40,7 +40,9 @@
     breaks. Check the path named in the `gitdir` or `commondir` warning.
 - `--allow-all-network` now logs HTTP and HTTPS on ports 80 and 443 in
   `enclave network log` without restricting traffic. Even `--no-rebuild` needs a
-  gateway image.
+  gateway image. Enclave now also sets `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`,
+  `GIT_SSL_CAINFO` and `NODE_EXTRA_CA_CERTS` in these sessions, unless
+  `--disable-gateway` is set.
   [#207](https://github.com/eclipse-enclave/enclave/pull/207)
   - Allow a build first, or add `--disable-gateway` to run unrestricted without
     logging (`"disable_gateway": true` in config).
@@ -61,7 +63,10 @@
   or `SSL_CERT_FILE`.
   [#271](https://github.com/eclipse-enclave/enclave/pull/271),
   [#275](https://github.com/eclipse-enclave/enclave/pull/275)
-  - Set them on the host and pass each with `--pass-env NAME`.
+  - Set them on the host and pass each with `--pass-env NAME`. While the gateway
+    runs, Enclave sets `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `GIT_SSL_CAINFO`
+    and `NODE_EXTRA_CA_CERTS` itself, so your own values for these four only
+    take effect with `--allow-all-network --disable-gateway`.
 - `PROJECT_DIR`, `HOST_PROJECT_DIR`, `TOOL`, and `ENCLAVE_*` values from a
   project `.env` file and from devcontainer `--env` and `--env-file` arguments
   are now ignored, with a warning naming each dropped key and its source.
@@ -138,9 +143,9 @@
 - New `enclave img import` copies a host screenshot, clipboard image, or image
   file into the project's image inbox, which sessions started with
   `--image-inbox` see read-only at `/mnt/host-images`. Within 60 seconds of an
-  import, `Ctrl+V` pastes the image natively in Claude Code, Pi, and OpenCode.
-  It prints the image's container path, or a JSON result with `--json`, for
-  scripts.
+  import, `Ctrl+V` pastes the image natively in Claude Code, Pi, and OpenCode
+  (PNG only in OpenCode). It prints the image's container path, or a JSON result
+  with `--json`, for scripts.
   [#230](https://github.com/eclipse-enclave/enclave/pull/230)
 - `host_env` sets environment variables on the host-side engine client for agent
   sessions and `attach`, without passing them into the container. Keys merge
@@ -280,6 +285,10 @@
 - Theia AI chat history and workspace state now survive `--rebuild` and new
   containers.
   [#254](https://github.com/eclipse-enclave/enclave/pull/254)
+  - Chats from earlier versions stay in numbered config stores next to the
+    default one. To keep them, stop the session and copy one store into
+    `default/` once, as described in the
+    [Theia README](https://github.com/eclipse-enclave/enclave/blob/main/extensions/tools/theia/README.md).
 - DNS denials at session shutdown now appear in the network log.
   [#234](https://github.com/eclipse-enclave/enclave/pull/234)
 - Git over HTTPS now trusts the gateway CA when the gateway intercepts TLS.

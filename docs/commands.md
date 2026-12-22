@@ -38,7 +38,12 @@ Any executable file (`chmod +x`) in `~/.config/enclave/commands/host/` becomes
 a verb. The shebang picks the interpreter, so any language works.
 
 - Everything after the command name, including flags, `--`, and `--help`, is
-  passed verbatim. stdin, stdout, stderr, and the exit code pass through.
+  passed verbatim.
+- The command replaces the `enclave` process, as `exec` does in a shell. It
+  keeps stdin, stdout, and stderr, a signal sent to `enclave <name>` reaches
+  it, and its exit status is the one the caller sees. A command that starts a
+  session should end in `exec "$ENCLAVE_BIN" ...`, so that such a signal
+  [reaches the tool](persistence.md#interrupts-and-signals).
 - enclave's own flags go before the name and are limited to global flags, for
   example `enclave --verbose deploy`.
 - Symlinks are followed and may point anywhere; a broken link is warned about.

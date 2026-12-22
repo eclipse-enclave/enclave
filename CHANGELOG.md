@@ -9,9 +9,12 @@
 - At session start Enclave removes Anthropic API keys from Claude config,
   including Console keys, and deletes Claude's `backups/` once per store.
   [#271](https://github.com/eclipse-enclave/enclave/pull/271)
-  - Before upgrading, use `enclave info --tool claude` to find `Config` and
-    `Shared Auth`. Copy backups from both to a separate location. Set
-    `ANTHROPIC_API_KEY` on the host or in a secrets file.
+  - Before upgrading, list the backups of all projects and sessions with
+    `find ~/.local/state/enclave -path '*/claude/*' -type d -name backups`
+    (on macOS, search
+    `~/Library/Application Support/org.eclipse.enclave/state`). `enclave info`
+    only shows the default stores. Copy the backups you want to keep to another
+    location. Set `ANTHROPIC_API_KEY` on the host or in a secrets file.
 - Sessions stop at startup if Enclave cannot prepare the auth store.
   [#271](https://github.com/eclipse-enclave/enclave/pull/271)
   - If the error names a malformed file such as `.claude.json`, repair or remove
@@ -86,8 +89,9 @@
     existing keys on the same filesystem. If the cache and config roots are on
     different filesystems, sessions cannot start until you move the SSH
     directory manually. The error names both paths. If both directories hold
-    keys, `cleanup --all` stops. Use `cleanup --all --keep cache` until you
-    reconcile the keys and remove the old directory.
+    keys, `cleanup --all` stops. Compare the keys, then remove the old
+    directory. If you need to run `cleanup --all` before that, add
+    `--keep cache`.
 - Extension fetches ignore repository Git settings and `GIT_*` variables except
   `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` and `GIT_CONFIG_NOSYSTEM`.
   [#274](https://github.com/eclipse-enclave/enclave/pull/274)
@@ -99,7 +103,7 @@
   [#274](https://github.com/eclipse-enclave/enclave/pull/274)
   - Review filtered files separately. In a partial clone, `unable to read` can
     mean Git lacks trees or file contents. Use a full clone, or run
-    `git diff main...origin/feature >/dev/null` in your own clone with the same
+    `git diff main...origin/feature >/dev/null` in a trusted clone with the same
     range you plan to review, then retry. A plain `git fetch` may not download
     the missing objects.
 
@@ -180,9 +184,9 @@
   the session.
   [#207](https://github.com/eclipse-enclave/enclave/pull/207)
 - A mount path the container engine cannot take stops the session with an error
-  naming the path: a comma, double quote or line break, or, for cache
-  directories and for bind mounts on hosts with SELinux enforcing, a colon
-  instead.
+  naming the path. This applies to a comma, double quote or line break, and also
+  to a colon for cache directories and for bind mounts on hosts with SELinux
+  enforcing.
   [#271](https://github.com/eclipse-enclave/enclave/pull/271)
 - Extension names, descriptions, spec values and file names now print with
   non-printable characters shown as `?` in listings, `add` and `update`

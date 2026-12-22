@@ -26,6 +26,9 @@ const (
 	OptionKindStringSlice OptionKind = "string_slice"
 	OptionKindYolo        OptionKind = "yolo"
 	OptionKindStringMap   OptionKind = "string_map"
+	// OptionKindJSONMap maps keys to arbitrary JSON values; a null value
+	// removes the key in the consumer, so layers keep it instead of dropping it.
+	OptionKindJSONMap OptionKind = "json_map"
 )
 
 type ApplyKind string
@@ -37,6 +40,9 @@ const (
 	ApplyYoloDefault ApplyKind = "yolo_default"
 	// ApplyStringMap merges keys, a later layer replacing a key's value.
 	ApplyStringMap ApplyKind = "string_map"
+	// ApplyJSONMap merges keys like ApplyStringMap and keeps null values, which
+	// the consumer reads as removals.
+	ApplyJSONMap ApplyKind = "json_map"
 	// ApplyStringSlice takes a later layer's list as is: no +/- or none grammar.
 	ApplyStringSlice ApplyKind = "string_slice"
 
@@ -558,6 +564,18 @@ func OptionDefs() []OptionDef {
 			SourceField:    "HostEnv",
 			DefaultsField:  "HostEnv",
 			Apply:          ApplyStringMap,
+		},
+		{
+			// Theia IDE session preferences, sent with --session-preference
+			// when the IDE opens; other tools ignore them.
+			Name:           "preferences",
+			Group:          OptionGroupRun,
+			Kind:           OptionKindJSONMap,
+			AffectsSession: SessionUnaffected,
+			OptionField:    "Preferences",
+			SourceField:    "Preferences",
+			DefaultsField:  "Preferences",
+			Apply:          ApplyJSONMap,
 		},
 		{
 			Name:           "timezone",

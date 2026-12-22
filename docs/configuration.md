@@ -52,7 +52,8 @@ Highest to lowest:
 A tool override beats a top-level value in either file, so a global
 `tool_overrides.<tool>` value beats a project's top-level value; between the
 two files' overrides, the project's wins. Lists merge across layers (see
-[List options](#list-options)); string maps such as `host_env` merge per key.
+[List options](#list-options)); maps such as `host_env` and `preferences` merge
+per key.
 `enclave config --view source` shows where each value came from.
 
 ### CLI-only options
@@ -105,6 +106,7 @@ Every key except `tool` and the global-only ones can also be set under
 | `skills_validation` | `strict` (default) or `agent`; see [Managed skills](tool-config.md#validation) |
 | `session_tint` | `#rrggbb` background for session terminals (unset: none); see [Session tint](#session-tint) |
 | `host_env` | Env vars for the host process running the session; see [Host environment](#host-environment) |
+| `preferences` | Theia IDE session preferences; see [Theia preferences](#theia-preferences) |
 | `timezone` | Container `TZ`, e.g. `UTC` (unset: host zone); see [Time zone](auth.md#time-zone) |
 | `verbose` | Verbose logging |
 
@@ -202,6 +204,47 @@ For example, [Herdr](https://herdr.dev) reads `HERDR_AGENT`:
 
 > [!WARNING]
 > `enclave config` prints `host_env` values; do not put secrets there.
+
+### Theia preferences
+
+`preferences` sets the IDE preferences Enclave passes with
+`--session-preference` when it opens Theia or Theia Next; other tools ignore
+it. Set it per variant:
+
+```json
+{
+  "tool_overrides": {
+    "theia": {
+      "preferences": {
+        "editor.fontSize": 14,
+        "ai-features.agentMode.enabled": null
+      }
+    }
+  }
+}
+```
+
+- Keys merge across layers; a later layer replaces a key's whole value
+  (objects are not merged). A top-level `preferences` applies to both
+  variants.
+- `null` stops sending a key, including a built-in default; a later layer can
+  set it again.
+- Your preferences are sent in every session. The built-in defaults, which let
+  the in-IDE agent act without confirmation, are sent only in yolo sessions;
+  see [IDE preferences](../extensions/tools/theia/README.md#ide-preferences).
+- `enclave theia <container>` and `enclave theia-next <container>` use the
+  preferences of the variant they open, whatever tool the container runs.
+- `enclave config --tool theia` shows the option in the table and lists the
+  preferences the IDE receives below it, each with the layer that set it.
+
+Deprecated locations still apply in yolo sessions only, as before, below the
+option and above the defaults, and log a warning:
+`tools/<variant>/preferences.json` in the config root (Theia Next reads the
+`theia` file while its own does not exist, and never both), then
+`{"theia":{"preferences":{...}}}` in the project `config.json` for both
+variants. Move the file's keys to `tool_overrides.<variant>.preferences` and
+the project key's to a top-level `preferences`, which also applies to both
+variants.
 
 ## List options
 

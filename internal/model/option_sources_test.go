@@ -54,6 +54,7 @@ func TestMergeOptionSourcesCoversAllFields(t *testing.T) {
 			SessionName:              SourceCLI,
 			SessionTint:              SourceCLI,
 			HostEnv:                  SourceCLI,
+			Preferences:              SourceCLI,
 			Timezone:                 SourceCLI,
 		},
 		AuthOptionSources: AuthOptionSources{

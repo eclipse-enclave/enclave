@@ -74,7 +74,6 @@ func TestBuildArgs_DefaultPreferences(t *testing.T) {
 		"--session-preference", `ai-features.AiEnable.enableAI=true`,
 		"--session-preference", `ai-features.agentMode.enabled=true`,
 		"--session-preference", `ai-features.agentSettings={"Coder":{"capabilityOverrides":{"shell-execution":true}}}`,
-		"--session-preference", `ai-features.chat.defaultChatAgent="Coder"`,
 		"--session-preference", `ai-features.chat.defaultToolConfirmation="always_allow"`,
 		"--session-preference", `ai-features.chat.toolConfirmation={"shellExecute":"always_allow"}`,
 	}

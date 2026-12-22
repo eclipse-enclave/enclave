@@ -58,6 +58,7 @@ func runConfig(input *CommandInput) int {
 	rowOpts.HostConfigPaths = resolvedHostConfigPaths
 	rows := buildConfigRows(rowOpts, input.BaseOptions, input.GlobalDefaults, input.ProjectDefaults, input.ToolDefaults, input.HasToolDefaults, hostConfigDefaults)
 	rows = withRawCLILists(rows, input.CLIOptions, opts.Sources)
+	idePrefs, isIDE := resolveIDESessionPreferences(profile, opts, input.Ctx.ProjectDir)
 	globalPath, globalErr := config.GlobalConfigPath()
 	projectPath := config.ProjectConfigJSONPath(input.Ctx.ProjectDir)
 	globalExists := false
@@ -85,6 +86,12 @@ func runConfig(input *CommandInput) int {
 	}
 
 	rows = withResolvedFeatures(rows, input.Ctx, opts, input.Options.Sources)
+	for _, warning := range idePrefs.warnings {
+		logx.Warnf("%s", warning.Message)
+	}
+	if idePrefs.err != nil {
+		logx.Warnf("Cannot resolve Theia preferences: %v", idePrefs.err)
+	}
 
 	if globalErr != nil {
 		fmt.Printf("Global Config: unavailable (%v)\n", globalErr)
@@ -100,15 +107,15 @@ func runConfig(input *CommandInput) int {
 	}
 	fmt.Println()
 	fmt.Printf("Config sources (highest wins): cli > tool_override > project > global > default\n\n")
-	if view.Mode == "effective" {
+	switch view.Mode {
+	case "effective":
 		renderConfigEffective(rows)
-		return 0
-	}
-	if view.Mode == "source" {
+	case "source":
 		renderConfigSources(rows)
-		return 0
+	default:
+		renderConfigMatrix(rows)
 	}
-	renderConfigMatrix(rows)
+	renderIDESessionPreferences(idePrefs, isIDE)
 	return 0
 }
 
@@ -274,6 +281,7 @@ const (
 	configWarningToolUnresolved      = "tool_unresolved"
 	configWarningToolUnavailable     = "tool_unavailable"
 	configWarningProjectUnavailable  = "project_unavailable"
+	configWarningDeprecatedConfig    = "deprecated_config"
 )
 
 type configJSONDocument struct {
@@ -399,6 +407,18 @@ func buildConfigEnvelope(input *CommandInput, opts model.Options, profile *model
 	if loaded != nil {
 		values.HostConfigPaths = config.ResolveHostConfigPaths(*loaded, values.HostConfigPaths)
 	}
+	idePrefs, isIDE := resolveIDESessionPreferences(loaded, values, input.Ctx.ProjectDir)
+	for _, warning := range idePrefs.warnings {
+		envelope.Warnings = append(envelope.Warnings, configJSONWarning{
+			Code:    configWarningDeprecatedConfig,
+			Option:  preferencesOption,
+			Path:    warning.Path,
+			Message: warning.Message,
+		})
+	}
+	if idePrefs.err != nil {
+		addWarning(configWarningValidation, preferencesOption, "Cannot resolve Theia preferences: "+idePrefs.err.Error())
+	}
 	for _, def := range config.OptionDefs() {
 		option := configJSONOption{
 			Kind:   string(def.Kind),
@@ -406,6 +426,9 @@ func buildConfigEnvelope(input *CommandInput, opts model.Options, profile *model
 			Layers: configOptionLayers(def, input),
 		}
 		option.Value, option.ResolvedBy = typedOptionValue(def, values, loaded, enabledFeatures)
+		if def.Name == preferencesOption {
+			option.Value = preferencesOptionValue(loaded, idePrefs, isIDE)
+		}
 		if def.Kind == config.OptionKindYolo {
 			option.Kind = string(config.OptionKindBool)
 		}

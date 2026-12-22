@@ -91,8 +91,17 @@ func (r *Runtime) runPostStart(containerName string) {
 	}
 	// Use the resolved per-session yolo value (r.yoloEnabled), not the
 	// profile default, so toggling yolo off for this session also withholds
-	// the always_allow IDE preferences.
-	prefs, err := theia.LoadPreferences(r.host.Home, r.projectDir, r.yoloEnabled)
+	// the always_allow defaults. The user's own preferences are sent either way.
+	for _, warning := range theia.LegacyFileWarnings(r.host.Home, r.projectDir, variant) {
+		logx.Warnf("%s", warning.Message)
+	}
+	prefs, err := theia.LoadPreferences(theia.Inputs{
+		Home:       r.host.Home,
+		ProjectDir: r.projectDir,
+		Variant:    variant,
+		Configured: r.run.Preferences,
+		Yolo:       r.yoloEnabled,
+	})
 	if err != nil {
 		logx.Warnf("load %s preferences: %v", variant, err)
 		return

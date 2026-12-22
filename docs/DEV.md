@@ -165,6 +165,7 @@ User-facing model: [configuration.md](configuration.md); resolution flow:
 | Opt-in no config file may grant (like `--allow-sensitive-mounts`) | No config key at all |
 | List | `ApplyListExtras` or a selection kind; a key function in `listEntryKey` and, if entries have a format, a validator in `listEntryValidators` (`internal/config/list_entries.go`); the flag uses `appendListFlag` |
 | String map (`OptionKindStringMap`, `ApplyStringMap`) | [String map options](ARCHITECTURE.md#string-map-options) |
+| JSON map (`OptionKindJSONMap`, `ApplyJSONMap`) | [String map options](ARCHITECTURE.md#string-map-options) |
 
 `ENCLAVE_NO_REBUILD=1`, the terminal-scoped form of `--no-rebuild`, is applied
 in `app.Run` after user session commands are rewritten and before defaults

@@ -248,7 +248,11 @@ func loadSpecProfile(paths model.Paths, name string) (model.Profile, error) {
 	}
 
 	profile := specToProfile(doc)
-	if err := validateAndNormalizeProfile(&profile); err != nil {
+	required, err := RequiredFeatures(paths, profile)
+	if err != nil {
+		return model.Profile{}, fmt.Errorf("invalid profile %s: %w", specSourceLabel(name), err)
+	}
+	if err := validateAndNormalizeProfile(&profile, required...); err != nil {
 		return model.Profile{}, fmt.Errorf("invalid profile %s: %w", specSourceLabel(name), err)
 	}
 

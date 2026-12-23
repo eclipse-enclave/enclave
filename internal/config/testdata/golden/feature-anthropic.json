@@ -1,0 +1,26 @@
+{
+  "type": "mixin",
+  "name": "anthropic",
+  "display_name": "Anthropic API",
+  "description": "Anthropic API key and the hosts it is released to",
+  "provides": [
+    "anthropic"
+  ],
+  "priority": 100,
+  "secrets": {
+    "anthropic-api-key": {
+      "env_vars": [
+        "ANTHROPIC_API_KEY"
+      ],
+      "release": {
+        "http": {
+          "hosts": [
+            "*.anthropic.com",
+            "api.anthropic.com"
+          ],
+          "header": "x-api-key"
+        }
+      }
+    }
+  }
+}

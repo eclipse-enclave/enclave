@@ -810,7 +810,7 @@ func resolveFeatureInstalls(paths model.Paths, selected []string, warnConflicts 
 			// Selected feature is unavailable; the build context omits it too.
 			continue
 		}
-		hasScript := featureHasExecutableInstall(paths, name)
+		hasScript := config.FeatureHasExecutableInstall(paths, name)
 		hasInstallCmds := len(ext.InstallCommandUsers) > 0
 		if hasInstallCmds && hasScript && warnConflicts {
 			// install.sh is the escape hatch and wins; the declarative
@@ -842,33 +842,6 @@ func anyRootInstallUser(users []string) bool {
 		}
 	}
 	return false
-}
-
-// featureHasExecutableInstall reports whether the feature has an install.sh
-// that should be run. Built-in install scripts are made executable in the
-// generated Dockerfile so a damaged installed app-root mode cannot silently
-// skip them; user extension scripts still have to opt in with an execute bit.
-func featureHasExecutableInstall(paths model.Paths, name string) bool {
-	path, ok := config.ResolveFeatureFile(paths, name, model.InstallScriptFilename)
-	if !ok {
-		return false
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-	if isBuiltinAppRootPath(paths, path) {
-		return true
-	}
-	return info.Mode()&0o111 != 0
-}
-
-func isBuiltinAppRootPath(paths model.Paths, path string) bool {
-	if strings.TrimSpace(paths.AppRoot) == "" {
-		return false
-	}
-	builtinRoot := filepath.Join(paths.AppRoot, "extensions")
-	return util.PathWithin(builtinRoot, path)
 }
 
 // reuseRuntimeImageByContentHash retags an existing local image that already

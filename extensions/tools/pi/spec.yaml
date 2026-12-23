@@ -9,6 +9,7 @@ schemaVersion: "3"
 kind: workload
 displayName: Pi Coding Agent
 description: A minimal terminal coding harness
+requires: [anthropic, openai, gemini]
 
 capabilities:
   - type: org.eclipse.enclave/runtime@1
@@ -42,30 +43,19 @@ capabilities:
 
       credentials:
         sources:
-          openai-api-key: { env: [OPENAI_API_KEY] }
-          anthropic-api-key: { env: [ANTHROPIC_API_KEY] }
           anthropic-oauth-token:
             env: [ANTHROPIC_OAUTH_TOKEN]
             apiKey: false
             placeholder:
               prefix: "sk-ant-oat01-ENCLAVE_SECRET_"
               random: { encoding: hex, length: 48 }
-          gemini-api-key: { env: [GEMINI_API_KEY] }
           mistral-api-key: { env: [MISTRAL_API_KEY] }
 
       network:
         serviceDomains:
-          api.openai.com: openai-api-key
-          "*.openai.com": openai-api-key
-          api.anthropic.com: anthropic-api-key
-          "*.anthropic.com": anthropic-api-key
-          generativelanguage.googleapis.com: gemini-api-key
           api.mistral.ai: mistral-api-key
         serviceAuth:
-          openai-api-key: { headerName: authorization, valueFormat: "Bearer %s" }
-          anthropic-api-key: { headerName: x-api-key }
           anthropic-oauth-token: { headerName: authorization, valueFormat: "Bearer %s", hosts: [api.anthropic.com] }
-          gemini-api-key: { headerName: x-goog-api-key }
           mistral-api-key: { headerName: authorization, valueFormat: "Bearer %s" }
 
       providers:

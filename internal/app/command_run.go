@@ -118,6 +118,11 @@ func runExecutionCommand(input *CommandInput) int {
 		devcontainerConfig = &resolvedBuildConfig.Devcontainer.RuntimeConfig
 	}
 	features, provenance := sessionFeaturesAndProvenance(input, opts, profile)
+	sessionFeatures, err := features.sessionFeatures(input.Ctx.Paths, profile)
+	if err != nil {
+		logx.Errorf("%v", err)
+		return 1
+	}
 	runner := runtime.New(model.RuntimeConfig{
 		Paths:                 input.Ctx.Paths,
 		Host:                  host,
@@ -133,7 +138,7 @@ func runExecutionCommand(input *CommandInput) int {
 		ValidatedReadonlyDirs: validatedReadonlyDirs,
 		CLIPassEnv:            cliPassEnvKeys(input.CLIOptions),
 		YoloEnabled:           yoloEnabled,
-		Features:              features.enabled,
+		Features:              sessionFeatures,
 		Provenance:            provenance,
 		UserCommandMount:      input.UserCommandMount,
 	})

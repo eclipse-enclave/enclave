@@ -28,6 +28,29 @@ var builtinSpecKinds = []struct {
 	{KindMixin, "../../extensions/features", "testdata/legacy-spec/features"},
 }
 
+// providerFeatures are the declaration-only features that hold a provider's
+// API key and its hosts. They are new in v3 and have no v1 original.
+var providerFeatures = map[string]string{
+	"anthropic": "anthropic-api-key",
+	"openai":    "openai-api-key",
+	"gemini":    "gemini-api-key",
+}
+
+// requireProviders are the tools whose provider declarations moved into
+// providerFeatures, with the features each of them requires. They no longer
+// equal their v1 originals on their own;
+// TestRequiredProviderFeaturesRestoreTheV1Declarations compares them together
+// with their features.
+var requireProviders = map[string][]string{
+	"claude":     {"anthropic"},
+	"theia":      {"anthropic", "openai", "gemini"},
+	"theia-next": {"anthropic", "openai", "gemini"},
+	"opencode":   {"anthropic", "openai", "gemini"},
+	"pi":         {"anthropic", "openai", "gemini"},
+}
+
+// builtinSpecNames lists the built-ins under root that have a v1 original and
+// still load like it.
 func builtinSpecNames(t *testing.T, root string) []string {
 	t.Helper()
 	entries, err := os.ReadDir(root)
@@ -36,7 +59,7 @@ func builtinSpecNames(t *testing.T, root string) []string {
 	}
 	var names []string
 	for _, entry := range entries {
-		if entry.IsDir() {
+		if entry.IsDir() && requireProviders[entry.Name()] == nil && providerFeatures[entry.Name()] == "" {
 			names = append(names, entry.Name())
 		}
 	}
@@ -125,8 +148,11 @@ func TestDecodeV3SpecRefuses(t *testing.T) {
 		"no name":              {head + "capabilities:\n  - type: org.eclipse.enclave/runtime@1\n    config:\n      priority: 1\n", "needs a name"},
 		"root field in config": {head + "capabilities:\n" + v3RuntimeEntry + "      displayName: Demo\n", "belong at the descriptor root"},
 		"required unknown":     {head + "capabilities:\n" + v3RuntimeEntry + "  - type: com.example/extra@1\n", "unsupported required capability"},
-		"requires":             {head + "requires: [git]\ncapabilities:\n" + v3RuntimeEntry, "not supported yet"},
-		"provides":             {head + "provides: [git]\ncapabilities:\n" + v3RuntimeEntry, "not supported yet"},
+		"requires on a mixin":  {head + "requires: [git]\ncapabilities:\n" + v3RuntimeEntry, "only supported on a workload"},
+		"provides on workload": {"schemaVersion: \"3\"\nkind: workload\nprovides: [git]\ncapabilities:\n" + v3RuntimeEntry, "only supported on a mixin"},
+		"integrates":           {head + "integrates: [git]\ncapabilities:\n" + v3RuntimeEntry, "not supported yet"},
+		"conflicts":            {head + "conflicts: [git]\ncapabilities:\n" + v3RuntimeEntry, "not supported yet"},
+		"malformed provides":   {head + "provides: [\"git >= 1\"]\ncapabilities:\n" + v3RuntimeEntry, "provides"},
 		"build":                {head + "build: |\n  RUN true\ncapabilities:\n" + v3RuntimeEntry, "not supported"},
 		"second document":      {head + "capabilities:\n" + v3RuntimeEntry + "---\nname: other\n", "single YAML document"},
 		"unknown version":      {"schemaVersion: \"2\"\nkind: mixin\nname: demo\n", "schemaVersion must be"},

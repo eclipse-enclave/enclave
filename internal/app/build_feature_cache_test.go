@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"enclave/internal/config"
 	"enclave/internal/model"
 )
 
@@ -154,7 +155,7 @@ func TestFeatureHasExecutableInstallTreatsBuiltInAppRootScriptAsRunnable(t *test
 	}
 
 	paths := model.Paths{AppRoot: root, FeaturesDir: featuresDir}
-	if !featureHasExecutableInstall(paths, "gamma") {
+	if !config.FeatureHasExecutableInstall(paths, "gamma") {
 		t.Fatal("built-in app-root install.sh should be treated as runnable even if its installed mode lost +x")
 	}
 
@@ -166,7 +167,7 @@ func TestFeatureHasExecutableInstallTreatsBuiltInAppRootScriptAsRunnable(t *test
 		t.Fatalf("chmod user install.sh: %v", err)
 	}
 	paths.UserFeaturesDir = userFeaturesDir
-	if featureHasExecutableInstall(paths, "gamma") {
+	if config.FeatureHasExecutableInstall(paths, "gamma") {
 		t.Fatal("non-executable user override install.sh should not be treated as runnable")
 	}
 }

@@ -8,6 +8,7 @@
 package app
 
 import (
+	"enclave/internal/config"
 	"enclave/internal/devcontainer"
 	"enclave/internal/logx"
 )
@@ -39,13 +40,24 @@ func runDevcontainerGenerate(input *CommandInput) int {
 		return 1
 	}
 
+	// Credentials of the features the tool requires are the tool's too.
+	required, err := config.RequiredFeatures(input.Ctx.Paths, profile)
+	if err != nil {
+		logx.Errorf("%v", err)
+		return 1
+	}
+	secretEnvVars := profile.DeclaredSecretEnvVars()
+	for _, feature := range required {
+		secretEnvVars = append(secretEnvVars, feature.DeclaredSecretEnvVars()...)
+	}
+
 	force := input.Options.Force
 
 	outPath, err := devcontainer.Generate(devcontainer.GenerateConfig{
 		Image:         buildCfg.ImageName,
 		Tool:          input.Options.Tool,
 		ProjectDir:    project.Dir,
-		SecretEnvVars: profile.DeclaredSecretEnvVars(),
+		SecretEnvVars: secretEnvVars,
 		Force:         force,
 	})
 	if err != nil {

@@ -44,7 +44,9 @@ func ListProfiles(paths model.Paths) ([]string, error) {
 	return names, nil
 }
 
-func validateAndNormalizeProfile(profile *model.Profile) error {
+// validateAndNormalizeProfile checks profile. required are the features its
+// requires resolve to: a provider may name a credential one of them declares.
+func validateAndNormalizeProfile(profile *model.Profile, required ...model.Extension) error {
 	if profile == nil {
 		return fmt.Errorf("profile is nil")
 	}
@@ -57,6 +59,15 @@ func validateAndNormalizeProfile(profile *model.Profile) error {
 	secretIDs := map[string]struct{}{}
 	for id := range profile.Secrets {
 		secretIDs[id] = struct{}{}
+	}
+	for _, feature := range required {
+		for id := range feature.Secrets {
+			if _, ok := secretIDs[id]; ok {
+				// A session would refuse the same pair when it merges them.
+				return fmt.Errorf("secret %q is declared by the tool and by required feature %q", id, feature.Name)
+			}
+			secretIDs[id] = struct{}{}
+		}
 	}
 	if err := validateAndNormalizeProviderCredentialSecrets(profile.Providers, secretIDs); err != nil {
 		return err

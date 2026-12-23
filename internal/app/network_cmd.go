@@ -66,7 +66,11 @@ func resolveSessionPolicyContext(input *CommandInput, requireTool bool) (current
 	for _, warning := range featureSelectionWarnings(selection, err) {
 		logx.Warnf("%s", warning.Message)
 	}
-	session := policy.NewSessionNetworkInputs(profile, selection.enabled, opts.RunOptions)
+	features, err := selection.sessionFeatures(input.Ctx.Paths, profile)
+	if err != nil {
+		return currentPolicyContext{}, err
+	}
+	session := policy.NewSessionNetworkInputs(profile, features, opts.RunOptions)
 	return resolvePolicyContext(input, opts.Tool, &session)
 }
 

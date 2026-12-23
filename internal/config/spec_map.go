@@ -343,6 +343,7 @@ func buildCaches(doc specDocument) []model.CacheConfig {
 func specToProfile(doc specDocument) model.Profile {
 	p := model.Profile{
 		Name:      doc.Name,
+		Requires:  doc.Requires,
 		Providers: buildProviders(doc),
 		Secrets:   buildSecrets(doc),
 		Ports:     buildPorts(doc),
@@ -408,6 +409,7 @@ func specToExtension(doc specDocument) (model.Extension, extensionManifestState)
 		NeedsRoot:   doc.NeedsRoot,
 		ConfigDir:   doc.ConfigDir,
 		AuthFiles:   doc.AuthFiles,
+		Provides:    doc.Provides,
 		Secrets:     buildSecrets(doc),
 		Ports:       buildPorts(doc),
 		Caches:      buildCaches(doc),

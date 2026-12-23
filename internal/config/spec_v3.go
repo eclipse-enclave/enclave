@@ -56,9 +56,16 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 		return specDocument{}, fmt.Errorf("%s: build, dockerfile and args are not supported; "+
 			"Enclave builds from the extension's install.sh and sibling files", specPath)
 	}
-	if len(descriptor.Provides) != 0 || len(descriptor.ProvidesFrom) != 0 || len(descriptor.Requires) != 0 ||
-		len(descriptor.Integrates) != 0 || len(descriptor.Conflicts) != 0 {
-		return specDocument{}, fmt.Errorf("%s: provides, requires, integrates and conflicts are not supported yet", specPath)
+	if len(descriptor.ProvidesFrom) != 0 || len(descriptor.Integrates) != 0 || len(descriptor.Conflicts) != 0 {
+		return specDocument{}, fmt.Errorf("%s: providesFrom, integrates and conflicts are not supported yet", specPath)
+	}
+	// Only one direction is resolved so far: a workload requires, a mixin
+	// provides.
+	if descriptor.Kind != kitspec.KindMixin && len(descriptor.Provides) != 0 {
+		return specDocument{}, fmt.Errorf("%s: provides is only supported on a mixin yet", specPath)
+	}
+	if descriptor.Kind != kitspec.KindWorkload && len(descriptor.Requires) != 0 {
+		return specDocument{}, fmt.Errorf("%s: requires is only supported on a workload yet", specPath)
 	}
 
 	var doc specDocument
@@ -98,6 +105,8 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 	doc.SchemaVersion = SpecSchemaVersionV3
 	doc.DisplayName = descriptor.DisplayName
 	doc.Description = descriptor.Description
+	doc.Provides = descriptor.Provides
+	doc.Requires = descriptor.Requires
 	switch descriptor.Kind {
 	case kitspec.KindWorkload:
 		doc.Kind = KindSandbox

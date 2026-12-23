@@ -72,7 +72,7 @@ A `kind: command` spec accepts only `schemaVersion`, `kind`, `name`,
 Support for Docker's
 [sandbox kit spec v3](https://github.com/docker/sandbox-kit-spec) is in
 progress. A v3 spec states `kind`, `displayName`, `description` and its kit
-references at the root. Reachable hosts and plain API keys have capabilities of
+references at the root. Reachable hosts and credentials have capabilities of
 their own. All other fields of this page go into the config of one
 `org.eclipse.enclave/runtime@1` capability:
 
@@ -101,7 +101,8 @@ capabilities:
 |-------------|---------|
 | `provides`, `requires`, `integrates`, `conflicts` | Tools and features. See [References between extensions](#references-between-extensions) |
 | `version` | Version of the `provides` entries that state none |
-| `com.docker.sandbox/credential@1` | Any number, on tools and features. See [API keys in a v3 spec](credentials.md#api-keys-in-a-v3-spec) |
+| `com.docker.sandbox/credential@1` | Any number, on tools and features. See [Credentials in a v3 spec](credentials.md#credentials-in-a-v3-spec) |
+| `org.eclipse.enclave/credential-binding@1`, `org.eclipse.enclave/host-variable@1` | `optional: false`. See [What `credential@1` cannot say](credentials.md#what-credential1-cannot-say) |
 | `com.docker.sandbox/network-policy@1` | At most one, `optional: false`. See [Network policy](#network-policy) |
 | Other capabilities | Skipped with a warning when `optional: true`, otherwise a load error |
 | `providesFrom`, `providesCommands`, capability groups, kit sets, `build`, `dockerfile`, `args` and `${{ kit.args.* }}` references | Load error |
@@ -124,7 +125,7 @@ them more broadly than v3 defines them:
 
 So a session can reach more hosts than the author wrote, and a deny entry also
 blocks more. The hosts that receive a credential follow
-[similar rules](credentials.md#api-keys-in-a-v3-spec).
+[similar rules](credentials.md#credentials-in-a-v3-spec).
 
 These are load errors, and the message names the entry:
 
@@ -346,14 +347,18 @@ Honored for tools and features.
 | Field | Behavior |
 |-------|----------|
 | `environment.variables` | Env vars injected into the container. Enabled features contribute first; the tool spec wins on key conflicts. Keys must be valid POSIX names. Reserved names (`PROJECT_DIR`, `HOST_PROJECT_DIR`, `TOOL`, anything prefixed `ENCLAVE_`) are skipped with a warning. |
-| `environment.proxyManaged` | Credential env aliases that receive the gateway placeholder instead of the raw value. Each entry must match a declared `credentials.sources.<id>.env` alias; a typo is a load error. Entries are unioned across the tool spec and all enabled features. See [Placeholders](credentials.md#placeholders). |
+| `environment.proxyManaged` | Credential env aliases that receive the gateway placeholder instead of the raw value. Each entry must match a declared credential variable: a `credentials.sources.<id>.env` alias, or one of a `credential@1` or `credential-binding@1`; a typo is a load error. Entries are unioned across the tool spec and all enabled features. See [Placeholders](credentials.md#placeholders). |
 
 ## Network (`network`)
 
+These fields are for v1 specs. In a v3 spec they are a load error; use a
+[network policy](#network-policy) and
+[credentials](credentials.md#credentials-in-a-v3-spec) instead.
+
 | Field | Purpose |
 |-------|---------|
-| `allowedDomains` | Hosts the session may reach. In a v3 spec, use a [network policy](#network-policy) |
-| `deniedDomains` | Hosts the session may not reach. In a v3 spec, use a [network policy](#network-policy) |
+| `allowedDomains` | Hosts the session may reach |
+| `deniedDomains` | Hosts the session may not reach |
 | `serviceDomains`, `serviceAuth` | Hosts that receive a credential as an HTTP header; see [Credentials and providers](credentials.md#gateway-header-injection) |
 
 A feature's `network` block is honored in full: its allowed and denied domains
@@ -443,7 +448,8 @@ caches:
 | `selectable` | `true` | Whether users can select the feature. With `false` it only joins sessions in which something requires it, so it needs `provides` ([v3](#sandbox-kit-spec-v3) only) and is never enabled by default |
 | `configDir`, `authFiles` | none | Config directory and auth files for shared tooling such as `github-cli` or `gitlab-cli` |
 
-Features may also declare `credentials` and `network`, for example:
+Features may also declare `credentials` and `network`, for example in a v1 spec
+(a v3 spec uses [capabilities](credentials.md#credentials-in-a-v3-spec)):
 
 ```yaml
 schemaVersion: "1"

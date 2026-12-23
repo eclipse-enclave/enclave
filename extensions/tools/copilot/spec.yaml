@@ -50,21 +50,6 @@ capabilities:
           settings.json,
           skills/]
 
-      credentials:
-        sources:
-          copilot-github-token:
-            env: [COPILOT_GITHUB_TOKEN]
-            placeholder:
-              prefix: github_pat_
-              random: { encoding: alphanumeric, length: 82 }
-
-      network:
-        serviceDomains:
-          api.github.com: copilot-github-token
-          "*.githubcopilot.com": copilot-github-token
-        serviceAuth:
-          copilot-github-token: { headerName: Authorization, valueFormat: "Bearer %s" }
-
       providers:
         - name: github
           credentials: [copilot-github-token]
@@ -73,3 +58,24 @@ capabilities:
             mode: any
             checks:
               - { file: config.json, type: file_exists }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: copilot-github-token
+      phase: runtime
+      apiKey:
+        name: COPILOT_GITHUB_TOKEN
+        proxyManaged: true
+        inject:
+          - { domain: api.github.com, header: Authorization, format: "Bearer %s" }
+          - { domain: "*.githubcopilot.com", header: Authorization, format: "Bearer %s" }
+  - type: org.eclipse.enclave/credential-binding@1
+    config:
+      service: copilot-github-token
+      placeholder:
+        prefix: github_pat_
+        random: { encoding: alphanumeric, length: 82 }
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [api.github.com, "*.githubcopilot.com"]

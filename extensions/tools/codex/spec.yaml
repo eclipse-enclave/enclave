@@ -43,28 +43,6 @@ capabilities:
         resumeArgs: [resume]
         passthroughPaths: [config.toml, skills/]
 
-      credentials:
-        sources:
-          openai-api-key: { env: [CODEX_API_KEY, OPENAI_API_KEY] }
-          codex-access-token:
-            env: [CODEX_ACCESS_TOKEN]
-            apiKey: false
-            placeholder:
-              prefix: "at-ENCLAVE_SECRET_"
-              random: { encoding: hex, length: 48 }
-
-      network:
-        serviceDomains:
-          api.openai.com: openai-api-key
-          "*.openai.com": openai-api-key
-        serviceAuth:
-          openai-api-key: { headerName: authorization, valueFormat: "Bearer %s" }
-          codex-access-token:
-            headerName: authorization
-            valueFormat: "Bearer %s"
-            hosts: [auth.openai.com, chatgpt.com]
-            requiredValuePrefix: "at-"
-
       providers:
         - name: openai-codex
           credentials: [openai-api-key, codex-access-token]
@@ -73,3 +51,39 @@ capabilities:
           authSession:
             mode: any
             checks: [{ file: auth.json, type: file_exists }]
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: openai-api-key
+      phase: runtime
+      apiKey:
+        name: OPENAI_API_KEY
+        proxyManaged: true
+        inject:
+          - { domain: api.openai.com, header: authorization, format: "Bearer %s" }
+          - { domain: "*.openai.com", header: authorization, format: "Bearer %s" }
+  - type: org.eclipse.enclave/credential-binding@1
+    config: { service: openai-api-key, env: [CODEX_API_KEY, OPENAI_API_KEY] }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: codex-access-token
+      phase: runtime
+      apiKey:
+        name: CODEX_ACCESS_TOKEN
+        proxyManaged: true
+        inject:
+          - { domain: auth.openai.com, header: authorization, format: "Bearer %s" }
+          - { domain: chatgpt.com, header: authorization, format: "Bearer %s" }
+  - type: org.eclipse.enclave/credential-binding@1
+    config:
+      service: codex-access-token
+      apiKey: false
+      placeholder:
+        prefix: "at-ENCLAVE_SECRET_"
+        random: { encoding: hex, length: 48 }
+      requiredValuePrefix: "at-"
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [api.openai.com, "*.openai.com", auth.openai.com, chatgpt.com]

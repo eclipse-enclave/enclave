@@ -43,8 +43,8 @@ the features it `requires`, never on any other feature; see
 - `network.allowedDomains` for hosts the tooling must reach. In a v3 spec, use a
   [network policy](spec-reference.md#network-policy).
 - `credentials`, `serviceDomains`, `serviceAuth`, `configDir`, `authFiles` for
-  authenticated tooling such as `github-cli`; see
-  [Credentials and providers](credentials.md).
+  authenticated tooling such as `github-cli`. A v3 spec uses `credential@1`
+  instead of the first three; see [Credentials and providers](credentials.md).
 - `ports` and `caches`; see [Ports](spec-reference.md#ports-ports) and
   [Project caches](spec-reference.md#project-caches-caches).
 

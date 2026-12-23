@@ -18,16 +18,50 @@ capabilities:
       defaultEnabled: false
       needsRoot: true
       priority: 50
-      credentials:
-        sources:
-          gitlab-token: { env: [GITLAB_TOKEN, GITLAB_ACCESS_TOKEN] }
-          gitlab-oauth-token: { env: [OAUTH_TOKEN] }
-          gitlab-job-token: { env: [JOB_TOKEN, CI_JOB_TOKEN] }
-          # Not a credential: glab reads GITLAB_HOST to pick the instance, and
-          # hostsFromCredential below retargets token injection at it.
-          gitlab-host: { env: [GITLAB_HOST], apiKey: false }
-      network:
-        serviceAuth:
-          gitlab-token: { headerName: private-token, hosts: [gitlab.com, "*.gitlab.com"], hostsFromCredential: gitlab-host }
-          gitlab-oauth-token: { headerName: authorization, valueFormat: "Bearer %s", hosts: [gitlab.com, "*.gitlab.com"], hostsFromCredential: gitlab-host }
-          gitlab-job-token: { headerName: job-token, hosts: [gitlab.com, "*.gitlab.com"], hostsFromCredential: gitlab-host }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: gitlab-token
+      phase: runtime
+      apiKey:
+        name: GITLAB_TOKEN
+        proxyManaged: true
+        inject:
+          - { domain: gitlab.com, header: private-token }
+          - { domain: "*.gitlab.com", header: private-token }
+  - type: org.eclipse.enclave/credential-binding@1
+    config: { service: gitlab-token, env: [GITLAB_TOKEN, GITLAB_ACCESS_TOKEN], hostsFrom: gitlab-host }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: gitlab-oauth-token
+      phase: runtime
+      apiKey:
+        name: OAUTH_TOKEN
+        proxyManaged: true
+        inject:
+          - { domain: gitlab.com, header: authorization, format: "Bearer %s" }
+          - { domain: "*.gitlab.com", header: authorization, format: "Bearer %s" }
+  - type: org.eclipse.enclave/credential-binding@1
+    config: { service: gitlab-oauth-token, hostsFrom: gitlab-host }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: gitlab-job-token
+      phase: runtime
+      apiKey:
+        name: JOB_TOKEN
+        proxyManaged: true
+        inject:
+          - { domain: gitlab.com, header: job-token }
+          - { domain: "*.gitlab.com", header: job-token }
+  - type: org.eclipse.enclave/credential-binding@1
+    config: { service: gitlab-job-token, env: [JOB_TOKEN, CI_JOB_TOKEN], hostsFrom: gitlab-host }
+  # glab reads GITLAB_HOST to pick the instance, and hostsFrom above releases
+  # the tokens to that host only.
+  - type: org.eclipse.enclave/host-variable@1
+    config: { name: gitlab-host, env: [GITLAB_HOST] }
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [gitlab.com, "*.gitlab.com"]

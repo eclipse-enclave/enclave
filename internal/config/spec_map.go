@@ -122,6 +122,9 @@ func validateProxyManaged(doc specDocument, specPath string) error {
 	}
 	for _, name := range doc.Environment.ProxyManaged {
 		if _, ok := declared[name]; !ok {
+			if doc.SchemaVersion == SpecSchemaVersionV3 {
+				return fmt.Errorf("%s: environment.proxyManaged[%q] does not match any variable of a credential@1 or credential-binding@1", specPath, name)
+			}
 			return fmt.Errorf("%s: environment.proxyManaged[%q] does not match any credentials.sources env alias", specPath, name)
 		}
 	}

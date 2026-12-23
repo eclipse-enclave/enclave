@@ -180,7 +180,7 @@ example `enclave network print --features +github-cli --allow-domain api.example
   `--allow-all-network`.
 - Not shown: sessions started with `enclave devcontainer run|shell` (no flag
   selects devcontainer mode, and it drops the default features), and hosts
-  chosen at start through `serviceAuth.hostsFromCredential`.
+  chosen at start through `serviceAuth.hostsFromCredential` or `hostsFrom`.
 - In unrestricted mode, `print` emits only `# Mode: unrestricted`.
 - Invalid options make `print` and `diff` fail (`print` also rejects an unknown
   tool); `status` warns and summarizes the tool spec and policy files.

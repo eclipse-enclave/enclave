@@ -36,14 +36,6 @@ capabilities:
         hostCredentialsFile: .credentials.json
         hostOauthJson: .claude.json
 
-      credentials:
-        sources:
-          claude-code-oauth-token: { env: [CLAUDE_CODE_OAUTH_TOKEN], apiKey: false }
-
-      network:
-        serviceAuth:
-          claude-code-oauth-token: { headerName: authorization, valueFormat: "Bearer %s", hosts: [api.anthropic.com] }
-
       providers:
         - name: anthropic
           credentials: [anthropic-api-key, claude-code-oauth-token]
@@ -54,3 +46,19 @@ capabilities:
             checks:
               - { file: config.json, type: file_exists }
               - { file: .credentials.json, type: file_exists }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: claude-code-oauth-token
+      phase: runtime
+      apiKey:
+        name: CLAUDE_CODE_OAUTH_TOKEN
+        proxyManaged: true
+        inject:
+          - { domain: api.anthropic.com, header: authorization, format: "Bearer %s" }
+  - type: org.eclipse.enclave/credential-binding@1
+    config: { service: claude-code-oauth-token, apiKey: false }
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [api.anthropic.com]

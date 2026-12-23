@@ -316,10 +316,14 @@ capabilities:
     config:
       name: llm-api
       selectable: false
-      credentials: { sources: { llm-key: { env: [LLM_KEY] } } }
-      network:
-        serviceDomains: { llm.example.com: llm-key }
-        serviceAuth: { llm-key: { headerName: x-key } }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: llm-key
+      phase: runtime
+      apiKey: { name: LLM_KEY, proxyManaged: true, inject: [{ domain: llm.example.com, header: x-key }] }
+  - type: com.docker.sandbox/network-policy@1
+    config: { runtime: { allow: [llm.example.com] } }
 `,
 	} {
 		if err := os.MkdirAll(path, 0o750); err != nil {

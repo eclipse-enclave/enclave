@@ -359,15 +359,18 @@ func writeSpec(t *testing.T, root string, name string, spec string) {
 
 const (
 	llmFeatureSpec = "schemaVersion: \"3\"\nkind: mixin\nprovides: [llm]\ncapabilities:\n" +
-		"  - type: org.eclipse.enclave/runtime@1\n    config:\n      name: llm\n" +
-		"      credentials:\n        sources:\n          llm-key: { env: [LLM_KEY] }\n"
+		"  - type: org.eclipse.enclave/runtime@1\n    config:\n      name: llm\n" + llmCredential
+	llmCredential = "  - type: com.docker.sandbox/credential@1\n    optional: true\n    config:\n" +
+		"      service: llm-key\n      phase: runtime\n      apiKey:\n        name: LLM_KEY\n        proxyManaged: true\n" +
+		"        inject: [{ domain: llm.example.com, header: x-key }]\n" +
+		"  - type: com.docker.sandbox/network-policy@1\n    config: { runtime: { allow: [llm.example.com] } }\n"
 	llmToolSpec = "schemaVersion: \"3\"\nkind: workload\n%scapabilities:\n" +
-		"  - type: org.eclipse.enclave/runtime@1\n    config:\n      name: demo\n%s" +
-		"      providers:\n        - name: llm\n          credentials: [llm-key]\n"
+		"  - type: org.eclipse.enclave/runtime@1\n    config:\n      name: demo\n" +
+		"      providers:\n        - name: llm\n          credentials: [llm-key]\n%s"
 )
 
 func TestProviderValidationSeesRequiredFeatureCredentials(t *testing.T) {
-	ownKey := "      credentials:\n        sources:\n          llm-key: { env: [OTHER_KEY] }\n"
+	ownKey := strings.Replace(llmCredential, "LLM_KEY", "OTHER_KEY", 1)
 	for name, tc := range map[string]struct {
 		requires, credentials, feature string
 		loadErr, sessionErr            string
@@ -376,7 +379,7 @@ func TestProviderValidationSeesRequiredFeatureCredentials(t *testing.T) {
 		"not required":                 {"", "", llmFeatureSpec, `credential secret "llm-key" is not declared`, ""},
 		"provider missing":             {"requires: [llm]\n", "", "", "", "no installed feature provides"},
 		"declared twice":               {"requires: [llm]\n", ownKey, llmFeatureSpec, "", `declared by both tool "demo" and feature "llm"`},
-		"required feature lacks it":    {"requires: [llm]\n", "", strings.Replace(llmFeatureSpec, "llm-key:", "other:", 1), "", `provider "llm" names credential "llm-key"`},
+		"required feature lacks it":    {"requires: [llm]\n", "", strings.Replace(llmFeatureSpec, "service: llm-key", "service: other", 1), "", `provider "llm" names credential "llm-key"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			paths := model.Paths{ToolsDir: t.TempDir(), FeaturesDir: t.TempDir()}
@@ -530,17 +533,21 @@ const widePolicy = `  - type: com.docker.sandbox/network-policy@1
         deny: [telemetry.example.com, "*.ads.example.com"]
 `
 
-// Several credentials, next to one that the runtime config declares, on a
-// feature and on a tool.
-func TestAPIKeyCredentialsBindNextToRuntimeCredentials(t *testing.T) {
-	const runtimeCredential = `      credentials:
-        sources:
-          login-token: {env: [LOGIN_TOKEN], apiKey: false}
-      network:
-        serviceAuth:
-          login-token: {headerName: x-login, valueFormat: "Bearer %s", hosts: [api.example.com]}
+// API keys next to a login token, on a feature and on a tool.
+func TestSeveralCredentialsBindFromOneSpec(t *testing.T) {
+	const loginToken = `  - type: org.eclipse.enclave/credential-binding@1
+    config: {service: login-token, apiKey: false}
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: login-token
+      phase: runtime
+      apiKey:
+        name: LOGIN_TOKEN
+        proxyManaged: true
+        inject: [{domain: api.example.com, header: x-login, format: "Bearer %s"}]
 `
-	spec := mixinRuntime + runtimeCredential + apiKeyCredential + apiKeyInject + otherCredential + widePolicy
+	spec := mixinRuntime + loginToken + apiKeyCredential + apiKeyInject + otherCredential + widePolicy
 	paths := model.Paths{FeaturesDir: t.TempDir(), ToolsDir: t.TempDir()}
 	writeSpec(t, paths.FeaturesDir, "quillriver", spec)
 	writeSpec(t, paths.ToolsDir, "quillriver", strings.Replace(spec, "kind: mixin", "kind: workload", 1))
@@ -623,14 +630,16 @@ func TestAPIKeyCredentialRejectsUnmappedFields(t *testing.T) {
 		{"no policy", apiKeyPolicy, "", "missing from network-policy@1 runtime.allow"},
 		{"install policy", "runtime:\n", "install: {allow: [example.org]}\n      runtime:\n", "network-policy@1: install is not supported"},
 		{"optional policy", "network-policy@1", "network-policy@1\n    optional: true", "network-policy@1 requires optional: false"},
-		{"runtime allowedDomains", "name: quillriver", "name: quillriver\n      network: {allowedDomains: [example.org]}", "belong in network-policy@1"},
-		{"runtime deniedDomains", "name: quillriver", "name: quillriver\n      network: {deniedDomains: []}", "belong in network-policy@1"},
-		{"runtime declares the source", "name: quillriver",
-			"name: quillriver\n      credentials: {sources: {quillriver-key: {env: [A]}}}", "must not declare the same service"},
-		{"runtime declares the header", "name: quillriver",
-			"name: quillriver\n      network: {serviceAuth: {quillriver-key: {headerName: a}}}", "must not declare the same service"},
-		{"runtime declares a host", "name: quillriver",
-			"name: quillriver\n      network: {serviceDomains: {example.org: quillriver-key}}", "must not declare the same service"},
+		{"runtime allowedDomains", "name: quillriver", "name: quillriver\n      network: {allowedDomains: [example.org]}", "network-policy@1"},
+		{"runtime deniedDomains", "name: quillriver", "name: quillriver\n      network: {deniedDomains: []}", "network-policy@1"},
+		{"runtime serviceAuth", "name: quillriver",
+			"name: quillriver\n      network: {serviceAuth: {other: {headerName: a}}}", "network does not belong in the org.eclipse.enclave/runtime@1 config"},
+		{"runtime serviceDomains", "name: quillriver",
+			"name: quillriver\n      network: {serviceDomains: {example.org: other}}", "apiKey.inject of its com.docker.sandbox/credential@1"},
+		{"runtime network without a value", "name: quillriver", "name: quillriver\n      network:", "network does not belong"},
+		{"runtime credentials", "name: quillriver", "name: quillriver\n      credentials: {sources: {other: {env: [A]}}}",
+			"credentials does not belong in the org.eclipse.enclave/runtime@1 config: declare each credential with com.docker.sandbox/credential@1"},
+		{"runtime credentials without a value", "name: quillriver", "name: quillriver\n      credentials:", "org.eclipse.enclave/credential-binding@1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			spec := strings.Replace(apiKeyMixin, tc.from, tc.to, 1)

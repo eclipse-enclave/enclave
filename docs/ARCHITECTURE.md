@@ -350,9 +350,10 @@ An unavailable capture store disables capture, not the proxy. See
 ### Declared credentials and HTTP release
 
 Extensions declare `credentials.sources` and `network.serviceDomains` /
-`network.serviceAuth`; `internal/config/spec_map.go` validates the mapping into
-internal secret configs with release rules
-([credentials.md](extensions/credentials.md)). With gateway release enabled:
+`network.serviceAuth`, or the credential capabilities of a v3 spec, which
+`internal/config/spec_v3.go` reads into the same fields.
+`internal/config/spec_map.go` validates the mapping into internal secret configs
+with release rules ([credentials.md](extensions/credentials.md)). With gateway release enabled:
 
 1. `PlaceholderResolver` replaces matching values with `ENCLAVE_SECRET_*`
    placeholders in the container.

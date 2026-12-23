@@ -41,19 +41,6 @@ capabilities:
           PI_SKIP_VERSION_CHECK: "1"
           PI_TELEMETRY: "0"
 
-      credentials:
-        sources:
-          anthropic-oauth-token:
-            env: [ANTHROPIC_OAUTH_TOKEN]
-            apiKey: false
-            placeholder:
-              prefix: "sk-ant-oat01-ENCLAVE_SECRET_"
-              random: { encoding: hex, length: 48 }
-
-      network:
-        serviceAuth:
-          anthropic-oauth-token: { headerName: authorization, valueFormat: "Bearer %s", hosts: [api.anthropic.com] }
-
       providers:
         - name: openai
           credentials: [openai-api-key]
@@ -90,6 +77,23 @@ capabilities:
   - type: com.docker.sandbox/credential@1
     optional: true
     config:
+      service: anthropic-oauth-token
+      phase: runtime
+      apiKey:
+        name: ANTHROPIC_OAUTH_TOKEN
+        proxyManaged: true
+        inject:
+          - { domain: api.anthropic.com, header: authorization, format: "Bearer %s" }
+  - type: org.eclipse.enclave/credential-binding@1
+    config:
+      service: anthropic-oauth-token
+      apiKey: false
+      placeholder:
+        prefix: "sk-ant-oat01-ENCLAVE_SECRET_"
+        random: { encoding: hex, length: 48 }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
       service: mistral-api-key
       phase: runtime
       apiKey:
@@ -100,4 +104,4 @@ capabilities:
   - type: com.docker.sandbox/network-policy@1
     config:
       runtime:
-        allow: [api.mistral.ai]
+        allow: [api.anthropic.com, api.mistral.ai]

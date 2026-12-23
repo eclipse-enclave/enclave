@@ -29,6 +29,7 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 	found := false
 	var credentials []*kitspec.Credential
 	var policy *kitspec.NetworkPolicy
+	var bindings v3Bindings
 	for _, capability := range descriptor.Capabilities {
 		switch capability.Type {
 		case kitspec.CapabilityCredential:
@@ -44,6 +45,11 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 			policy = capability.NetworkPolicy
 			continue
 		}
+		if known, err := bindings.add(capability); err != nil {
+			return specDocument{}, fmt.Errorf("%s: %w", specPath, err)
+		} else if known {
+			continue
+		}
 		if capability.Type != EnclaveRuntimeCapability {
 			if !capability.Optional {
 				return specDocument{}, fmt.Errorf("%s: unsupported required capability %q", specPath, capability.Type)
@@ -53,6 +59,9 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 		}
 		if found || capability.Optional {
 			return specDocument{}, fmt.Errorf("%s: exactly one required %s capability is needed", specPath, EnclaveRuntimeCapability)
+		}
+		if err := refuseMovedFields(capability.Config); err != nil {
+			return specDocument{}, fmt.Errorf("%s: %w", specPath, err)
 		}
 		if err := capability.DecodeConfig(&doc); err != nil {
 			return specDocument{}, fmt.Errorf("parse %s: %w", specPath, err)
@@ -72,14 +81,13 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 		return specDocument{}, fmt.Errorf("%s: the %s config needs a name", specPath, EnclaveRuntimeCapability)
 	}
 
-	if doc.Network != nil && (doc.Network.AllowedDomains != nil || doc.Network.DeniedDomains != nil) {
-		return specDocument{}, fmt.Errorf("%s: network.allowedDomains and network.deniedDomains belong in "+
-			"network-policy@1 runtime.allow and runtime.deny", specPath)
-	}
 	for _, credential := range credentials {
 		if err := bindAPIKeyCredential(&doc, credential); err != nil {
 			return specDocument{}, fmt.Errorf("%s: credential@1 %q: %w", specPath, credential.Service, err)
 		}
+	}
+	if err := bindings.apply(&doc); err != nil {
+		return specDocument{}, fmt.Errorf("%s: %w", specPath, err)
 	}
 	if policy != nil {
 		if err := bindNetworkPolicy(&doc, policy, credentials); err != nil {
@@ -101,6 +109,21 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 	return doc, nil
 }
 
+// refuseMovedFields reports the fields of the v1 body that a v3 descriptor
+// states in capabilities of their own, even when they are empty.
+func refuseMovedFields(config map[string]any) error {
+	if _, ok := config["credentials"]; ok {
+		return fmt.Errorf("credentials does not belong in the %s config: declare each credential with %s, "+
+			"and what that cannot say with %s", EnclaveRuntimeCapability, kitspec.CapabilityCredential, credentialBindingCapability)
+	}
+	if _, ok := config["network"]; ok {
+		return fmt.Errorf("network does not belong in the %s config: allowed and denied hosts go into %s, "+
+			"the hosts and headers of a credential into apiKey.inject of its %s",
+			EnclaveRuntimeCapability, kitspec.CapabilityNetworkPolicy, kitspec.CapabilityCredential)
+	}
+	return nil
+}
+
 // authoredKind is how a spec of the given schema version spells kind: v3
 // calls a tool a workload.
 func authoredKind(schemaVersion string, kind string) string {
@@ -111,13 +134,15 @@ func authoredKind(schemaVersion string, kind string) string {
 }
 
 // bindAPIKeyCredential adds c to the credentials of doc. The container variable
-// is also the name of the host variable that holds the key.
+// is also the name of the host variable that holds the key, unless a
+// credential-binding@1 names more.
 func bindAPIKeyCredential(doc *specDocument, c *kitspec.Credential) error {
 	if len(c.Phase) != 1 || c.Phase[0] != kitspec.PhaseRuntime {
 		return errors.New("only phase runtime is supported")
 	}
 	if c.OAuth != nil {
-		return errors.New("oauth is not supported")
+		return fmt.Errorf("oauth is not supported; declare a login token with apiKey, "+
+			"and set apiKey: false in its %s", credentialBindingCapability)
 	}
 	key := c.APIKey
 	if key == nil || key.Name == "" {
@@ -128,9 +153,6 @@ func bindAPIKeyCredential(doc *specDocument, c *kitspec.Credential) error {
 	}
 	if len(key.Inject) == 0 {
 		return errors.New("at least one apiKey.inject rule is required")
-	}
-	if declaresService(*doc, c.Service) {
-		return fmt.Errorf("the %s config must not declare the same service", EnclaveRuntimeCapability)
 	}
 	first := key.Inject[0]
 	hosts := make([]string, 0, len(key.Inject))
@@ -152,42 +174,13 @@ func bindAPIKeyCredential(doc *specDocument, c *kitspec.Credential) error {
 	}
 
 	if doc.Credentials == nil {
-		doc.Credentials = &specCredentials{}
-	}
-	if doc.Credentials.Sources == nil {
-		doc.Credentials.Sources = map[string]specCredentialSource{}
+		doc.Credentials = &specCredentials{Sources: map[string]specCredentialSource{}}
+		doc.Network = &specNetwork{ServiceAuth: map[string]specServiceAuth{}}
 	}
 	doc.Credentials.Sources[c.Service] = specCredentialSource{Env: []string{key.Name}}
-	if doc.Network == nil {
-		doc.Network = &specNetwork{}
-	}
-	if doc.Network.ServiceAuth == nil {
-		doc.Network.ServiceAuth = map[string]specServiceAuth{}
-	}
 	// serviceDomains has room for one service per host only.
 	doc.Network.ServiceAuth[c.Service] = specServiceAuth{HeaderName: first.Header, ValueFormat: first.Format, Hosts: hosts}
 	return nil
-}
-
-// declaresService reports whether the credential fields of doc mention service.
-func declaresService(doc specDocument, service string) bool {
-	if doc.Credentials != nil {
-		if _, ok := doc.Credentials.Sources[service]; ok {
-			return true
-		}
-	}
-	if doc.Network == nil {
-		return false
-	}
-	if _, ok := doc.Network.ServiceAuth[service]; ok {
-		return true
-	}
-	for _, id := range doc.Network.ServiceDomains {
-		if id == service {
-			return true
-		}
-	}
-	return false
 }
 
 // bindNetworkPolicy turns the runtime rules into the allowed and denied domains

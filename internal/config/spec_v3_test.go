@@ -95,6 +95,10 @@ func TestV3BuiltinsLoadLikeTheirV1Originals(t *testing.T) {
 				}
 				current.SchemaVersion = previous.SchemaVersion
 				previous.Provides = builtinProvides[name]
+				// v3 lists release hosts per service, where the v1 originals may
+				// map a host to its service.
+				listHostsPerService(&current)
+				listHostsPerService(&previous)
 				if !reflect.DeepEqual(current, previous) {
 					t.Fatalf("spec document differs:\n got %+v\nwant %+v", current, previous)
 				}
@@ -125,6 +129,17 @@ func TestV3BuiltinsLoadLikeTheirV1Originals(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func listHostsPerService(doc *specDocument) {
+	for id, hosts := range serviceHostsByID(*doc) {
+		service := doc.Network.ServiceAuth[id]
+		service.Hosts = hosts
+		doc.Network.ServiceAuth[id] = service
+	}
+	if doc.Network != nil {
+		doc.Network.ServiceDomains = nil
 	}
 }
 

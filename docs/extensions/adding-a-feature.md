@@ -34,8 +34,8 @@ feature.
 | `skills/` | Agent skills added to the tool's skills when the feature is enabled |
 | `commands/host/<name>` | Host commands; see [Custom commands](../commands.md#shipping-host-commands-in-an-extension) |
 
-`install.sh` may rely only on the feature's own `aptPackages` or its own
-downloads, never on packages from another feature; see
+`install.sh` may rely on the feature's own `aptPackages`, its own downloads, and
+the features it `requires`, never on any other feature; see
 [Installation order](spec-reference.md#installation-order).
 
 ## 3. Declare network, credentials, ports, caches (optional)
@@ -60,7 +60,7 @@ downloads, never on packages from another feature; see
 
 | Setting | Guideline |
 |---------|-----------|
-| `priority` | Lower installs earlier. Use 40–60 for core tools, 70–80 for language tools, 90+ for shell and UI. |
+| `priority` | Lower installs earlier, but always after the features it requires. Use 40–60 for core tools, 70–80 for language tools, 90+ for shell and UI. |
 | `aptPackages` | Prefer apt packages over `install.sh` when possible. |
 | `needsRoot` | Set `true` only if the install script needs root, for example to add apt repositories. |
 | `feature-entrypoint.d/` | Use sparingly; these scripts run on every container start. |

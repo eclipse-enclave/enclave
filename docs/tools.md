@@ -79,6 +79,7 @@ or `devcontainer.json` in the project root.
 - Runs on `docker` and `podman`, not `qemu`; see
   [Podman devcontainers](backends.md#devcontainers).
 - Enables no Enclave features unless you pass `--features` or set `features`.
+  Features that the tool requires are always added.
 - Bind sources must lie inside the project; in read-only project mode,
   devcontainer project mounts are read-only. See [Mounts](mounts.md).
 

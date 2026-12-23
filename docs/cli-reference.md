@@ -255,7 +255,7 @@ See [Port direction](networking.md#port-direction--p-vs---bridge-port) and
 | `--no-rebuild` | Use existing images and suppress all image builds; fail if a required image is missing. See [Suppressing rebuilds](tools.md#suppressing-rebuilds) |
 | `--base-image <image>` | Override Docker base image |
 | `--use-remote-user` | Honor devcontainer `remoteUser` for agent sessions |
-| `--slim` | Build without features (tools only) |
+| `--slim` | Build without features, except the ones the tool [requires](extensions/spec-reference.md#references-between-extensions) |
 | `--image-name <name>` | Override image name/tag |
 | `--features <list\|default\|all\|none>` | Enable selected feature extensions (comma-separated), or use `default`, `all`, or `none`. A bare list replaces the configured selection; `+name`/`-name` amend it. `none` cannot be combined with other values. See [Selections](configuration.md#selections) |
 | `--cache-from <image>` | Reuse inline build cache from an image. Repeatable, comma-separated list flag for `cache_from` |
@@ -268,8 +268,9 @@ See [Port direction](networking.md#port-direction--p-vs---bridge-port) and
 | `--progress <quiet\|compact\|verbose>` | Build output style |
 | `--force-base-image` | Bypass devcontainer base image compatibility checks |
 
-`--slim` and `--features none` build tool-only images without feature
-packages or home files. See [Build cache](tools.md#build-cache).
+`--slim` and `--features none` build images without the packages and home files
+of features that the tool does not require. See
+[Build cache](tools.md#build-cache).
 
 ### Auth and secrets
 

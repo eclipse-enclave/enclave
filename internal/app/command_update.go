@@ -117,7 +117,8 @@ func updateToolImage(ctx *AppContext, opts model.Options, host model.Host, proje
 	if err != nil {
 		return err
 	}
-	if _, err := selection.resolveSession(ctx.Paths, profile); err != nil {
+	session, err := selection.resolveSession(ctx.Paths, profile)
+	if err != nil {
 		return err
 	}
 	buildCfg, err := resolveBuildConfig(opts.BuildOptions, tool, project, ctx.Paths.AppRoot)
@@ -126,10 +127,10 @@ func updateToolImage(ctx *AppContext, opts model.Options, host model.Host, proje
 	}
 	buildCfg.HashSuffix = appendEffectiveBuildIdentityHashSuffix(buildCfg.HashSuffix, host, opts.BuildOptions)
 	resolveBuildPlan := func() (runtimeImageBuildPlan, error) {
-		return resolveRuntimeImageBuildPlan(ctx.Paths, buildCfg, opts.BuildOptions, tool, host.Home, true, time.Now().UTC(), probeToolUpdateFingerprint)
+		return resolveRuntimeImageBuildPlan(ctx.Paths, buildCfg, opts.BuildOptions, session, host.Home, true, time.Now().UTC(), probeToolUpdateFingerprint)
 	}
 	executeBuildPlan := func(buildPlan runtimeImageBuildPlan) error {
-		return buildImage(context.Background(), ctx.Paths, host, buildPlan.CombinedHash, buildCfg, opts.BuildOptions, tool, buildPlan.AgentUpdates)
+		return buildImage(context.Background(), ctx.Paths, host, buildPlan.CombinedHash, buildCfg, opts.BuildOptions, session, buildPlan.AgentUpdates)
 	}
 	return coordinateRuntimeImageBuild(host.Home, buildCfg.ImageName, true, resolveBuildPlan, executeBuildPlan)
 }

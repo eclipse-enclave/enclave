@@ -33,13 +33,17 @@ type qemuBundleBuildStamp struct {
 	Tool string `json:"tool"`
 }
 
-func ensureQEMUBundle(input *CommandInput, opts model.Options, buildCfg buildConfig, host model.Host, profile model.Profile) (buildConfig, int) {
+func ensureQEMUBundle(input *CommandInput, opts model.Options, buildCfg buildConfig, host model.Host, session config.Session) (buildConfig, int) {
 	if buildCfg.Devcontainer != nil {
 		logx.Errorf("qemu backend does not support devcontainer builds")
 		return buildConfig{}, 1
 	}
 	if strings.TrimSpace(opts.BaseImage) != "" {
 		logx.Errorf("qemu backend does not support --base-image")
+		return buildConfig{}, 1
+	}
+	if err := checkQEMUFeatures(input.Ctx.Paths, session); err != nil {
+		logx.Errorf("%v", err)
 		return buildConfig{}, 1
 	}
 	// --image-name points at a prebuilt bundle directory: it is used read-only
@@ -57,7 +61,9 @@ func ensureQEMUBundle(input *CommandInput, opts model.Options, buildCfg buildCon
 		}
 		return buildCfg, 0
 	}
-	plan, err := resolveRuntimeImageBuildPlan(input.Ctx.Paths, buildCfg, opts.BuildOptions, opts.Tool, host.Home, opts.ForceRebuild, time.Now().UTC(), probeToolUpdateFingerprint)
+	// The bundle holds the tool alone, so its hash leaves the features out.
+	toolOnly := config.Session{Profile: session.Profile}
+	plan, err := resolveRuntimeImageBuildPlan(input.Ctx.Paths, buildCfg, opts.BuildOptions, toolOnly, host.Home, opts.ForceRebuild, time.Now().UTC(), probeToolUpdateFingerprint)
 	if err != nil {
 		logx.Errorf("%v", err)
 		return buildConfig{}, 1
@@ -67,7 +73,7 @@ func ensureQEMUBundle(input *CommandInput, opts model.Options, buildCfg buildCon
 		logx.Errorf("%v", err)
 		return buildConfig{}, 1
 	}
-	bundleConfig := qemuBundleConfigForProfile(profile)
+	bundleConfig := qemuBundleConfigForProfile(session.Profile)
 	configHash, err := qemuBundleConfigHash(bundleConfig)
 	if err != nil {
 		logx.Errorf("%v", err)
@@ -107,6 +113,22 @@ func ensureQEMUBundle(input *CommandInput, opts model.Options, buildCfg buildCon
 		}
 	}
 	return buildCfg, 0
+}
+
+// checkQEMUFeatures refuses a session with a feature that does nothing unless
+// it is in the image. The user selects none with qemu, so requires added it.
+func checkQEMUFeatures(paths model.Paths, session config.Session) error {
+	for _, feature := range session.Features {
+		needsImage, err := config.FeatureNeedsImage(paths, feature)
+		if err != nil {
+			return err
+		}
+		if needsImage {
+			return fmt.Errorf("qemu backend builds tool-only bundles, but %s requires feature %q, which has to be in the image; use the docker or podman backend",
+				session.RequiredBy(feature.Name), feature.Name)
+		}
+	}
+	return nil
 }
 
 // qemuMicrovmCacheRoot is the managed root under which all built bundles live.

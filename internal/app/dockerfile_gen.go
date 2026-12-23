@@ -30,7 +30,7 @@ const (
 // featureInstall describes a single selected feature for per-feature Dockerfile
 // layer generation. Each feature becomes its own contiguous block so that
 // adding or changing one feature only invalidates layers at or after its
-// (priority, name) position instead of re-running every feature's install.
+// position instead of re-running every feature's install.
 type featureInstall struct {
 	Name      string
 	Priority  int
@@ -89,21 +89,13 @@ func replaceMarkerBlock(template string, startMarker string, endMarker string, b
 }
 
 // generateFeatureInstallBlock emits one source-copy + install block per selected
-// feature in (priority, name) order. Each feature copies its own source tree,
-// installs its own apt packages, and runs its own install script in the
-// appropriate user phase, so an apt-only feature added late (higher priority
-// value) does not re-run earlier features' copies or scripts.
+// feature, in the given order. The session resolved it: each feature after the
+// ones it requires. Each feature copies its own source tree, installs its own
+// apt packages, and runs its own install script in the appropriate user phase,
+// so a feature added late does not re-run earlier features' copies or scripts.
 func generateFeatureInstallBlock(features []featureInstall) string {
-	ordered := append([]featureInstall(nil), features...)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		if ordered[i].Priority != ordered[j].Priority {
-			return ordered[i].Priority < ordered[j].Priority
-		}
-		return ordered[i].Name < ordered[j].Name
-	})
-
 	var b strings.Builder
-	for _, feature := range ordered {
+	for _, feature := range features {
 		name := strings.TrimSpace(feature.Name)
 		if name == "" {
 			continue

@@ -83,34 +83,34 @@ func TestResolveBuildConfigDefaultsToPerToolImageName(t *testing.T) {
 	}
 }
 
-func TestResolveFeaturesArgDevcontainerDefault(t *testing.T) {
+func TestRequestedFeaturesDevcontainerDefault(t *testing.T) {
 	opts := model.BuildOptions{Devcontainer: true}
-	if got := resolveFeaturesArg(opts); got != "" {
+	if got := requestedFeatures(opts); got != "" {
 		t.Fatalf("expected empty features for devcontainer mode, got %q", got)
 	}
 }
 
-func TestResolveFeaturesArgDevcontainerExplicitFeatures(t *testing.T) {
+func TestRequestedFeaturesDevcontainerExplicitFeatures(t *testing.T) {
 	opts := model.BuildOptions{
 		Devcontainer: true,
 		Features:     []string{"devtools"},
 	}
-	if got := resolveFeaturesArg(opts); got != "devtools" {
+	if got := requestedFeatures(opts); got != "devtools" {
 		t.Fatalf("expected explicit features to override devcontainer default, got %q", got)
 	}
 }
 
-func TestResolveFeaturesArgExplicitEmpty(t *testing.T) {
+func TestRequestedFeaturesExplicitEmpty(t *testing.T) {
 	opts := model.BuildOptions{
 		Features: []string{},
 	}
-	if got := resolveFeaturesArg(opts); got != "" {
+	if got := requestedFeatures(opts); got != "" {
 		t.Fatalf("expected empty features arg for explicit empty selection, got %q", got)
 	}
 }
 
 func TestDevcontainerFeatureSelectionMessageEmpty(t *testing.T) {
-	if got := devcontainerFeatureSelectionMessage(""); got != "Devcontainer mode: no enclave features enabled (use --features to add)." {
+	if got := devcontainerFeatureSelectionMessage(""); got != "Devcontainer mode: no enclave features selected (use --features to add)." {
 		t.Fatalf("unexpected message: %q", got)
 	}
 }

@@ -8,6 +8,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,9 +44,25 @@ func isBuiltinAppRootPath(paths model.Paths, path string) bool {
 	return util.PathWithin(builtinRoot, path)
 }
 
-// FeatureHasBuildSteps reports whether the feature changes the image.
-func FeatureHasBuildSteps(paths model.Paths, feature model.Extension) bool {
-	return len(feature.AptPackages) != 0 || len(feature.InstallCommandUsers) != 0 || FeatureHasExecutableInstall(paths, feature.Name)
+// FeatureNeedsImage reports whether the feature has a part that only works in
+// the image: the build installs it, or the entrypoint reads it from there.
+// Credentials, network, environment, ports, caches and skills do not, as the
+// session gets them from the host.
+func FeatureNeedsImage(paths model.Paths, feature model.Extension) (bool, error) {
+	if len(feature.AptPackages) != 0 || FeatureHasExecutableInstall(paths, feature.Name) {
+		return true, nil
+	}
+	for _, dir := range []string{model.FeatureEntrypointDir, model.ExtensionFilesDir} {
+		if len(ResolveFeatureSubdirs(paths, feature.Name, dir)) != 0 {
+			return true, nil
+		}
+	}
+	doc, err := LoadSpec(paths, feature.Name, KindMixin)
+	if err != nil {
+		return false, fmt.Errorf("feature %q: %w", feature.Name, err)
+	}
+	commands := doc.Commands
+	return commands != nil && len(commands.Install)+len(commands.InitFiles)+len(commands.Startup) != 0, nil
 }
 
 // SelectableFeatures returns the features a user can select. The others only

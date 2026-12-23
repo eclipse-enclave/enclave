@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -53,9 +54,9 @@ func TestResolveSessionAddsRequiredFeatures(t *testing.T) {
 		"holds against removal":   {model.BuildOptions{Features: []string{"heavy", "-llm"}}, []string{"llm-api"}, []string{"heavy", "llm"}, ""},
 		"all skips providers":     {model.BuildOptions{Features: []string{"all"}}, nil, []string{"heavy"}, ""},
 		"all plus requirement":    {model.BuildOptions{Features: []string{"all"}}, []string{"llm-api"}, []string{"heavy", "llm"}, ""},
-		"build steps, unselected": {model.BuildOptions{}, []string{"heavy-api"}, nil, "has build steps and is not selected"},
+		"build steps, unselected": {model.BuildOptions{}, []string{"heavy-api"}, []string{"heavy"}, ""},
 		"build steps, selected":   {model.BuildOptions{Features: []string{"heavy"}}, []string{"heavy-api"}, []string{"heavy"}, ""},
-		"build steps, hidden":     {model.BuildOptions{}, []string{"hidden-api"}, nil, "not supported yet"},
+		"build steps, hidden":     {model.BuildOptions{}, []string{"hidden-api"}, []string{"hidden"}, ""},
 		"no provider":             {model.BuildOptions{}, []string{"missing"}, nil, "no installed feature provides"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -78,7 +79,7 @@ func TestResolveSessionAddsRequiredFeatures(t *testing.T) {
 			}
 			// The selection itself, and so the recorded provenance, is the user's.
 			for _, feature := range selection.enabled {
-				if feature.Name == "llm" || feature.Name == "other" {
+				if !slices.Contains(tc.build.Features, feature.Name) && !slices.Contains(tc.build.Features, "all") {
 					t.Fatalf("required feature leaked into the selection: %v", selection.enabledNames())
 				}
 			}

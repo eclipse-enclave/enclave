@@ -153,7 +153,7 @@ func TestEnsureQEMUBundleImageNameIsReadOnly(t *testing.T) {
 	opts.ForceRebuild = true // even asking for a rebuild must not delete the dir
 	buildCfg := buildConfig{ImageName: bundleDir}
 
-	_, code := ensureQEMUBundle(&CommandInput{}, opts, buildCfg, model.Host{Home: t.TempDir()}, model.Profile{Name: "tool"})
+	_, code := ensureQEMUBundle(&CommandInput{Ctx: NewAppContext(model.Paths{}, "")}, opts, buildCfg, model.Host{Home: t.TempDir()}, toolSession("tool"))
 	if code != 0 {
 		t.Fatalf("expected prebuilt bundle to be accepted, got exit code %d", code)
 	}

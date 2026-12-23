@@ -121,12 +121,11 @@ References are resolved when a session starts, not when an extension loads:
 
 - A `requires` entry is met by the tool or a selected feature that provides the
   name, otherwise by the only installed feature that does. That feature then
-  joins the session with its own references, also with `--slim` or after
-  `--features -<name>`.
+  joins the session and its image with its own references, also with `--slim`
+  or after `--features -<name>`.
 - If several installed features provide the name and none is selected, the
   session fails and lists the `--features +<name>` choices. `--slim` discards
   the selection; use `--features <name>` instead.
-- If a required feature has build steps, the user must select it.
 - Enclave never drops a feature to resolve a conflict. The error names both
   sides and the `--features -<name>` that helps, if any.
 - A tool is never added. A feature that requires a name only another tool
@@ -135,14 +134,19 @@ References are resolved when a session starts, not when an extension loads:
   and its features.
 - `providers[].credentials` can name a credential of a required feature.
 
-In a session, a feature comes after the ones it requires or integrates with,
-then `priority` and name decide. For example, its `environment.variables` win
-over theirs. A cycle is an error. This order has two limits:
+In a session and in its image, a feature comes after the ones it requires or
+integrates with, then `priority` and name decide. For example, its
+`environment.variables` win over theirs. A cycle is an error. This order has two
+limits:
 
-- The image still installs features by `priority` and name alone, and always
-  before the tool, even if a feature requires the tool. See
-  [Installation order](#installation-order).
-- `feature-entrypoint.d/` scripts run in alphabetical order.
+- The image installs features before the tool, even if a feature requires the
+  tool.
+- `files/home`, `initFiles`, `files/workspace`, `feature-entrypoint.d/` scripts
+  and `startup` commands are applied in alphabetical order of the features.
+
+The QEMU backend installs no features. It refuses a session with a required
+feature that has build steps, `files/`, `initFiles`, `startup` commands or
+`feature-entrypoint.d/`.
 
 `run`, `update`, `network print` and `devcontainer` apply the same rules.
 `enclave validate-extensions` checks every tool with the default features.
@@ -431,19 +435,26 @@ network:
 
 ### Installation order
 
-The CLI generates one source-copy and install block per selected feature, in
-priority order: copy the feature's directory, make it readable and executable,
-install its apt packages, then run its `install.sh` in the root or user phase.
-Adding, removing, or changing one feature only invalidates layers at or after
-its position; the other features stay cached.
+The CLI generates one source-copy and install block per feature of the session:
+copy the feature's directory, make it readable and executable, install its apt
+packages, then run its `install.sh` in the root or user phase. A feature comes
+after the ones it [requires or integrates with](#references-between-extensions),
+then `priority` and name decide. Adding, removing, or changing one feature only
+invalidates layers at or after its position; the other features stay cached.
 
 A direct `docker build .` uses an aggregated fallback instead: all apt packages
-together, then all root scripts, then all user scripts. It re-runs every
-feature whenever the selection changes.
+together, then all root scripts, then all user scripts, each by `priority` and
+name. It re-runs every feature whenever the selection changes, and does not add
+required features.
 
-Either way, a feature must be self-contained. Its `install.sh` may rely only on
-its own `aptPackages` or its own downloads, never on packages contributed by
-another feature.
+A feature's `install.sh` may rely on its own `aptPackages`, its own downloads,
+and what the features in its `requires` install, never on any other feature. One
+it `integrates` with is installed before it as well, but may be absent. Two
+things of a required feature can be missing at that point:
+
+- Its `files/home`, which the build copies after all installs.
+- Everything, if its install failed with only a warning. Set
+  `failOnInstallError: true` in a feature that others build on.
 
 ### Install failures
 
@@ -464,8 +475,9 @@ strict build. For a direct Docker build, pass
 Users select features with the `features` config key or `--features`; see
 [List options](../configuration.md#list-options). Changing the selection
 changes the image hash, so the next run rebuilds the image with only the
-selected features. `--slim` and the qemu backend enable no features.
-Devcontainer mode enables none unless features are set explicitly; `+`/`-`
+selected features and the ones that the tool or a selected feature requires.
+`--slim` and the qemu backend select no features.
+Devcontainer mode selects none unless features are set explicitly; `+`/`-`
 entries then start from no features.
 
 ## Build selection

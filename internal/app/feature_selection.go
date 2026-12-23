@@ -188,28 +188,9 @@ func resolveFeatureSelection(paths model.Paths, build model.BuildOptions) (featu
 
 // resolveSession resolves a session of profile with the enabled features. A
 // requirement holds under --slim and against a "-name" directive, because the
-// declarations of the tool or feature that has it depend on it.
-//
-// A feature that only requires entries add is not in the image, so it may
-// only declare: one with build steps is refused until the build resolves
-// requirements too.
+// tool or feature that has it does not work without.
 func (s featureSelection) resolveSession(paths model.Paths, profile model.Profile) (config.Session, error) {
-	session, err := config.ResolveSession(paths, profile, s.enabled)
-	if err != nil {
-		return config.Session{}, err
-	}
-	for _, feature := range session.Features {
-		if hasFeature(s.enabled, feature.Name) || !config.FeatureHasBuildSteps(paths, feature) {
-			continue
-		}
-		if feature.RequiredOnly {
-			return config.Session{}, fmt.Errorf("%s requires feature %q, which has build steps; with selectable: false this is not supported yet",
-				session.RequiredBy(feature.Name), feature.Name)
-		}
-		return config.Session{}, fmt.Errorf("%s requires feature %q, which has build steps and is not selected; add it with --features +%s",
-			session.RequiredBy(feature.Name), feature.Name, feature.Name)
-	}
-	return session, nil
+	return config.ResolveSession(paths, profile, s.enabled)
 }
 
 // featureSelectionWarnings describes why a selection resolved with err is

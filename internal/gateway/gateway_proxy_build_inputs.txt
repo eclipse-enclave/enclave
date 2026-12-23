@@ -11,6 +11,7 @@ internal/gateway/dnsaudit
 internal/gateway/mitm
 internal/gateway/tlsstore
 internal/gateway/wsframe
+internal/kitspec
 internal/logx
 internal/model
 internal/netcapture

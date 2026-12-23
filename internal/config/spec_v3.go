@@ -8,59 +8,29 @@
 package config
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
-	"io"
 	"maps"
 	"slices"
 	"strings"
 
-	kitspec "github.com/docker/sandbox-kit-spec/v3/spec"
-	yamlv3 "gopkg.in/yaml.v3"
+	"enclave/internal/kitspec"
 )
 
 // decodeV3Spec reads a sandbox kit spec v3 descriptor into the same
-// specDocument a v1 document decodes to. The reference parser judges the
-// descriptor; the Enclave fields come from the config of the one
-// EnclaveRuntimeCapability entry.
+// specDocument a v1 document decodes to. The Enclave fields come from the
+// config of the one EnclaveRuntimeCapability entry.
 func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
-	// The build scripts read the spec with yq, which evaluates every YAML
-	// document in the file, while the parser below reads only the first. A
-	// second document would reach the image without being validated here.
-	decoder := yamlv3.NewDecoder(bytes.NewReader(data))
-	var node yamlv3.Node
-	if err := decoder.Decode(&node); err != nil {
-		return specDocument{}, fmt.Errorf("parse %s: %w", specPath, err)
-	}
-	if err := decoder.Decode(&node); !errors.Is(err, io.EOF) {
-		return specDocument{}, fmt.Errorf("%s: expected a single YAML document", specPath)
-	}
-
-	descriptor, err := kitspec.Decode(data)
-	if err != nil {
-		return specDocument{}, fmt.Errorf("parse %s: %w", specPath, err)
-	}
-	warnings, err := kitspec.ValidateRaw(data, descriptor)
+	descriptor, err := kitspec.Parse(data)
 	if err != nil {
 		return specDocument{}, fmt.Errorf("invalid %s: %w", specPath, err)
 	}
-	for _, warning := range warnings {
-		specWarn(fmt.Sprintf("%s: %s", specPath, warning))
-	}
 
-	// Enclave builds the image itself and takes the session's features from
-	// the user's selection. A declaration it cannot honor is refused, so that
-	// its meaning is not lost without notice.
-	if descriptor.Kind == kitspec.KindSet || len(descriptor.Kits) != 0 {
-		return specDocument{}, fmt.Errorf("%s: kit sets are not supported", specPath)
-	}
-	if descriptor.Build != "" || descriptor.Dockerfile != "" || len(descriptor.Args) != 0 {
-		return specDocument{}, fmt.Errorf("%s: build, dockerfile and args are not supported; "+
-			"Enclave builds from the extension's install.sh and sibling files", specPath)
-	}
-	if len(descriptor.ProvidesFrom) != 0 || len(descriptor.Integrates) != 0 || len(descriptor.Conflicts) != 0 {
-		return specDocument{}, fmt.Errorf("%s: providesFrom, integrates and conflicts are not supported yet", specPath)
+	// Enclave takes the session's features from the user's selection. A
+	// declaration it cannot honor is refused, so that its meaning is not lost
+	// without notice.
+	if len(descriptor.Integrates) != 0 || len(descriptor.Conflicts) != 0 {
+		return specDocument{}, fmt.Errorf("%s: integrates and conflicts are not supported yet", specPath)
 	}
 	// Only one direction is resolved so far: a workload requires, a mixin
 	// provides.
@@ -74,11 +44,8 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 	var doc specDocument
 	found := false
 	var credential *kitspec.Credential
-	var policy *kitspec.PhasedNetwork
+	var policy *kitspec.NetworkPolicy
 	for _, capability := range descriptor.Capabilities {
-		if capability.Group != nil {
-			return specDocument{}, fmt.Errorf("%s: capability groups are not supported", specPath)
-		}
 		switch capability.Type {
 		case kitspec.CapabilityCredential:
 			if descriptor.Kind != kitspec.KindMixin || credential != nil {
@@ -87,19 +54,13 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 			if !capability.Optional {
 				return specDocument{}, fmt.Errorf("%s: credential@1 requires optional: true", specPath)
 			}
-			credential = new(kitspec.Credential)
-			if err := kitspec.DecodeCapabilityConfig(capability, credential); err != nil {
-				return specDocument{}, fmt.Errorf("parse %s: %w", specPath, err)
-			}
+			credential = capability.Credential
 			continue
 		case kitspec.CapabilityNetworkPolicy:
-			if capability.Optional || policy != nil {
-				return specDocument{}, fmt.Errorf("%s: expected one network-policy@1 with optional: false", specPath)
+			if capability.Optional {
+				return specDocument{}, fmt.Errorf("%s: network-policy@1 requires optional: false", specPath)
 			}
-			policy = new(kitspec.PhasedNetwork)
-			if err := kitspec.DecodeCapabilityConfig(capability, policy); err != nil {
-				return specDocument{}, fmt.Errorf("parse %s: %w", specPath, err)
-			}
+			policy = capability.NetworkPolicy
 			continue
 		}
 		if capability.Type != EnclaveRuntimeCapability {
@@ -112,7 +73,7 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 		if found || capability.Optional {
 			return specDocument{}, fmt.Errorf("%s: exactly one required %s capability is needed", specPath, EnclaveRuntimeCapability)
 		}
-		if err := kitspec.DecodeCapabilityConfig(capability, &doc); err != nil {
+		if err := capability.DecodeConfig(&doc); err != nil {
 			return specDocument{}, fmt.Errorf("parse %s: %w", specPath, err)
 		}
 		found = true
@@ -141,13 +102,9 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 	doc.Description = descriptor.Description
 	doc.Provides = descriptor.Provides
 	doc.Requires = descriptor.Requires
-	switch descriptor.Kind {
-	case kitspec.KindWorkload:
+	doc.Kind = KindMixin
+	if descriptor.Kind == kitspec.KindWorkload {
 		doc.Kind = KindSandbox
-	case kitspec.KindMixin:
-		doc.Kind = KindMixin
-	default:
-		return specDocument{}, fmt.Errorf("%s: unsupported kind %q", specPath, descriptor.Kind)
 	}
 	return doc, nil
 }
@@ -162,14 +119,14 @@ func authoredKind(schemaVersion string, kind string) string {
 }
 
 // bindAPIKeyCredential uses the container variable as the host lookup name.
-func bindAPIKeyCredential(doc *specDocument, c *kitspec.Credential, policy *kitspec.PhasedNetwork) error {
+func bindAPIKeyCredential(doc *specDocument, c *kitspec.Credential, policy *kitspec.NetworkPolicy) error {
 	if c == nil || policy == nil {
 		return errors.New("credential@1 and network-policy@1 must be declared together")
 	}
 	if doc.Credentials != nil || doc.Network != nil {
 		return errors.New("credential@1 cannot be combined with runtime credentials or network")
 	}
-	if len(c.Phase) != 1 || c.Phase[0] != "runtime" {
+	if len(c.Phase) != 1 || c.Phase[0] != kitspec.PhaseRuntime {
 		return errors.New("credential@1 only supports phase runtime")
 	}
 	if c.OAuth != nil {

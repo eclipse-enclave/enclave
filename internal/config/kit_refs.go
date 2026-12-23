@@ -11,8 +11,7 @@ import (
 	"fmt"
 	"strings"
 
-	kitspec "github.com/docker/sandbox-kit-spec/v3/spec"
-
+	"enclave/internal/kitspec"
 	"enclave/internal/model"
 )
 

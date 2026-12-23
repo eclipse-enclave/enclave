@@ -97,7 +97,7 @@ capabilities:
 | `com.docker.sandbox/credential@1` | One per feature, `optional: true`, `phase: runtime`: an API key with `proxyManaged: true` and exact `inject` domains that share one header and format. Needs a `network-policy@1` |
 | `com.docker.sandbox/network-policy@1` | Only next to a `credential@1`, with `runtime.allow` listing the same domains |
 | Other capabilities | Skipped with a warning when `optional: true`, otherwise a load error |
-| `integrates`, `conflicts`, `providesFrom`, kit sets, `build`, `dockerfile`, `args` | Load error |
+| `integrates`, `conflicts`, `providesFrom`, `providesCommands`, capability groups, kit sets, `build`, `dockerfile`, `args` and `${{ kit.args.* }}` references | Load error |
 
 A feature with `provides` and no build steps only declares something. Users
 cannot select it. `kind: command` has no v3 form.

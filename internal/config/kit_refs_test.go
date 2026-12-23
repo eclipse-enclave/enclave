@@ -265,18 +265,18 @@ func TestAPIKeyCredentialRejectsUnmappedFields(t *testing.T) {
 		{"unmanaged", "proxyManaged: true", "proxyManaged: false", "requires apiKey.proxyManaged true"},
 		{"no inject", apiKeyInject, "", "at least one apiKey.inject rule"},
 		{"install", apiKeyCredential + apiKeyInject, strings.Replace(apiKeyCredential, "[runtime]", "install", 1), "only supports phase runtime"},
-		{"both phases", "phase: [runtime]", "phase: [install, runtime]", "install allow list"},
+		{"both phases", "phase: [runtime]", "phase: [install, runtime]", "missing from network-policy@1 install.allow"},
 		{"header", "header: x-quill", "header: other", "same non-empty header"},
 		{"format", "Bearer %s", "Token %s", "same format"},
 		{"scheme", "header: x-quill", "scheme: basic", "scheme and username"},
 		{"username", "header: x-quill", "username: user", "scheme and username"},
 		{"extra host", "allow: [", "allow: [example.org, ", "runtime.allow must match"},
 		{"duplicate host", "allow: [", "allow: [api.example.com, ", "runtime.allow must match"},
-		{"missing host", "allow: [upload.example.com, ", "allow: [", "runtime allow list"},
+		{"missing host", "allow: [upload.example.com, ", "allow: [", "missing from network-policy@1 runtime.allow"},
 		{"deny", "allow: [", "deny: [example.org]\n        allow: [", "runtime.deny"},
 		{"runtime credentials", "name: quillriver", "name: quillriver\n      credentials: {}", "runtime credentials"},
 		{"runtime network", "name: quillriver", "name: quillriver\n      network: {}", "runtime credentials or network"},
-		{"no policy", apiKeyPolicy, "", "network policy's runtime allow list"},
+		{"no policy", apiKeyPolicy, "", "missing from network-policy@1 runtime.allow"},
 		{"no credential", apiKeyCredential + apiKeyInject, "", "must be declared together"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -289,7 +289,7 @@ func TestAPIKeyCredentialRejectsUnmappedFields(t *testing.T) {
 }
 
 func TestAPIKeyCredentialRefusesWiderWildcard(t *testing.T) {
-	// The parser accepts the same literal in both lists. Enclave would
+	// kitspec accepts the same literal in both lists. Enclave would
 	// also release to a.b.example.com, beyond v3's single-label grant.
 	spec := strings.ReplaceAll(apiKeyMixin, "upload.example.com", `"*.example.com"`)
 	if _, err := decodeSpecDocument([]byte(spec), SpecFilename); err == nil || !strings.Contains(err.Error(), "apiKey.inject domain wildcard") {

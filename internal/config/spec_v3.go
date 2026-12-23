@@ -12,6 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
+	"strings"
 
 	kitspec "github.com/docker/sandbox-kit-spec/v3/spec"
 	yamlv3 "gopkg.in/yaml.v3"
@@ -70,9 +73,34 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 
 	var doc specDocument
 	found := false
+	var credential *kitspec.Credential
+	var policy *kitspec.PhasedNetwork
 	for _, capability := range descriptor.Capabilities {
 		if capability.Group != nil {
 			return specDocument{}, fmt.Errorf("%s: capability groups are not supported", specPath)
+		}
+		switch capability.Type {
+		case kitspec.CapabilityCredential:
+			if descriptor.Kind != kitspec.KindMixin || credential != nil {
+				return specDocument{}, fmt.Errorf("%s: only one credential@1 on a mixin is supported", specPath)
+			}
+			if !capability.Optional {
+				return specDocument{}, fmt.Errorf("%s: credential@1 requires optional: true", specPath)
+			}
+			credential = new(kitspec.Credential)
+			if err := kitspec.DecodeCapabilityConfig(capability, credential); err != nil {
+				return specDocument{}, fmt.Errorf("parse %s: %w", specPath, err)
+			}
+			continue
+		case kitspec.CapabilityNetworkPolicy:
+			if capability.Optional || policy != nil {
+				return specDocument{}, fmt.Errorf("%s: expected one network-policy@1 with optional: false", specPath)
+			}
+			policy = new(kitspec.PhasedNetwork)
+			if err := kitspec.DecodeCapabilityConfig(capability, policy); err != nil {
+				return specDocument{}, fmt.Errorf("parse %s: %w", specPath, err)
+			}
+			continue
 		}
 		if capability.Type != EnclaveRuntimeCapability {
 			if !capability.Optional {
@@ -102,6 +130,12 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 		return specDocument{}, fmt.Errorf("%s: the %s config needs a name", specPath, EnclaveRuntimeCapability)
 	}
 
+	if credential != nil || policy != nil {
+		if err := bindAPIKeyCredential(&doc, credential, policy); err != nil {
+			return specDocument{}, fmt.Errorf("%s: %w", specPath, err)
+		}
+	}
+
 	doc.SchemaVersion = SpecSchemaVersionV3
 	doc.DisplayName = descriptor.DisplayName
 	doc.Description = descriptor.Description
@@ -125,4 +159,63 @@ func authoredKind(schemaVersion string, kind string) string {
 		return kitspec.KindWorkload
 	}
 	return kind
+}
+
+// bindAPIKeyCredential uses the container variable as the host lookup name.
+func bindAPIKeyCredential(doc *specDocument, c *kitspec.Credential, policy *kitspec.PhasedNetwork) error {
+	if c == nil || policy == nil {
+		return errors.New("credential@1 and network-policy@1 must be declared together")
+	}
+	if doc.Credentials != nil || doc.Network != nil {
+		return errors.New("credential@1 cannot be combined with runtime credentials or network")
+	}
+	if len(c.Phase) != 1 || c.Phase[0] != "runtime" {
+		return errors.New("credential@1 only supports phase runtime")
+	}
+	if c.OAuth != nil {
+		return errors.New("credential@1 oauth is not supported")
+	}
+	key := c.APIKey
+	if key == nil || key.Name == "" {
+		return errors.New("credential@1 requires apiKey.name")
+	}
+	if !key.ProxyManaged {
+		return errors.New("credential@1 requires apiKey.proxyManaged true")
+	}
+	if len(key.Inject) == 0 {
+		return errors.New("credential@1 requires at least one apiKey.inject rule")
+	}
+	first := key.Inject[0]
+	domains := make(map[string]string, len(key.Inject))
+	for _, rule := range key.Inject {
+		if rule.Scheme != "" || rule.Username != "" {
+			return errors.New("apiKey.inject scheme and username are not supported")
+		}
+		if rule.Header == "" || rule.Header != first.Header {
+			return errors.New("apiKey.inject rules require the same non-empty header")
+		}
+		if rule.Format != first.Format {
+			return errors.New("apiKey.inject rules require the same format")
+		}
+		if strings.Contains(rule.Domain, "*") {
+			return errors.New("apiKey.inject domain wildcard would match more than one label in Enclave")
+		}
+		domains[rule.Domain] = c.Service
+	}
+	if policy.Install != nil || policy.Runtime == nil || policy.Runtime.Deny != nil {
+		return errors.New("network-policy@1 supports only runtime.allow, no install or runtime.deny")
+	}
+	if !slices.Equal(slices.Sorted(maps.Keys(domains)), slices.Sorted(slices.Values(policy.Runtime.Allow))) {
+		return errors.New("network-policy@1 runtime.allow must match the apiKey.inject domains exactly")
+	}
+
+	// Release hosts already join the session allow list.
+	doc.Credentials = &specCredentials{Sources: map[string]specCredentialSource{
+		c.Service: {Env: []string{key.Name}},
+	}}
+	doc.Network = &specNetwork{
+		ServiceDomains: domains,
+		ServiceAuth:    map[string]specServiceAuth{c.Service: {HeaderName: first.Header, ValueFormat: first.Format}},
+	}
+	return nil
 }

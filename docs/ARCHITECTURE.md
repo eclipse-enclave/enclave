@@ -135,7 +135,9 @@ The network request flow, restricted and unrestricted, has separate
 | [`extensions/tools/`](../extensions/tools/) | Per-tool `spec.yaml`, templates, allowlists, install and `check-update.sh` scripts |
 | [`internal/config/paths.go`](../internal/config/paths.go) | Resolves the app root (`ENCLAVE_HOME`, adjacent tree, or embedded store) |
 | [`internal/config/profile.go`](../internal/config/profile.go) | Loads and lists tool profiles |
+| [`internal/config/session.go`](../internal/config/session.go) | Resolves the features of a session, including the ones its tool [requires](extensions/spec-reference.md#references-between-extensions) |
 | [`internal/domainpattern/pattern.go`](../internal/domainpattern/pattern.go) | Strict domain patterns for secret release hosts |
+| [`internal/kitspec/`](../internal/kitspec/) | Strict reader for the supported part of [sandbox kit spec v3](extensions/spec-reference.md#sandbox-kit-spec-v3) descriptors |
 
 ### Runtime execution
 
@@ -225,7 +227,7 @@ Both are in [`.dockerignore`](../.dockerignore).
 
 ### Tool profiles and asset discovery
 
-A tool profile is `extensions/tools/<tool>/spec.yaml` (`kind: sandbox`)
+A tool profile is `extensions/tools/<tool>/spec.yaml` (`kind: workload`)
 ([fields](extensions/spec-reference.md)). Assets resolve as described in
 [DEV.md](DEV.md#how-the-binary-finds-its-assets); the former unversioned
 data-root lookup is not used.
@@ -348,9 +350,10 @@ An unavailable capture store disables capture, not the proxy. See
 ### Declared credentials and HTTP release
 
 Extensions declare `credentials.sources` and `network.serviceDomains` /
-`network.serviceAuth`; `internal/config/spec_map.go` validates the mapping into
-internal secret configs with release rules
-([credentials.md](extensions/credentials.md)). With gateway release enabled:
+`network.serviceAuth`, or the credential capabilities of a v3 spec, which
+`internal/config/spec_v3.go` reads into the same fields.
+`internal/config/spec_map.go` validates the mapping into internal secret configs
+with release rules ([credentials.md](extensions/credentials.md)). With gateway release enabled:
 
 1. `PlaceholderResolver` replaces matching values with `ENCLAVE_SECRET_*`
    placeholders in the container.

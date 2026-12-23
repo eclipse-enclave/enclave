@@ -464,3 +464,26 @@ func TestExtensionDirWithControlCharactersIsSkipped(t *testing.T) {
 		t.Errorf("warnings = %q, want one naming the directory on one line", warnings)
 	}
 }
+
+func TestValidateExtensionsResolvesDefaultSessions(t *testing.T) {
+	paths := newValidationPaths(t)
+	tool := strings.Replace(strings.Replace(llmToolSpec, "%s", "requires: [llm]\n", 1), "%s", "", 1)
+	writeSpec(t, paths.ToolsDir, "demo", tool)
+	writeValidationFile(t, filepath.Join(paths.ToolsDir, "demo", model.InstallScriptFilename), "")
+	writeValidationFile(t, filepath.Join(paths.ToolsDir, "demo", model.AllowlistFilename), "")
+	check := func(want string) {
+		t.Helper()
+		validation, err := ValidateExtensions(paths)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == "" && len(validation.Errors) != 0 || want != "" && !containsText(validation.Errors, want) {
+			t.Fatalf("want %q, got %v", want, validation.Errors)
+		}
+	}
+	check(`tool "demo": default session: tool "demo" requires "llm", which no installed feature provides`)
+	writeSpec(t, paths.FeaturesDir, "llm", llmFeatureSpec)
+	check("")
+	writeSpec(t, paths.UserFeaturesDir, "same-key", "schemaVersion: \"1\"\nkind: mixin\nname: same-key\ncredentials:\n  sources:\n    llm-key: { env: [LLM_KEY] }\n")
+	check(`secret "llm-key" is declared by both`)
+}

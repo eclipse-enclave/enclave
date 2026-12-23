@@ -1,0 +1,34 @@
+# Copyright (C) 2026 EclipseSource GmbH and others.
+#
+# This program and the accompanying materials are made available under the
+# terms of the MIT License, which is available in the project root.
+#
+# SPDX-License-Identifier: MIT
+
+schemaVersion: "3"
+kind: mixin
+displayName: OpenAI API
+description: OpenAI API key and the hosts it is released to
+provides: [openai]
+
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: openai-api
+      # Joins the sessions of the tools that require it, and only those.
+      selectable: false
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: openai-api-key
+      phase: runtime
+      apiKey:
+        name: OPENAI_API_KEY
+        proxyManaged: true
+        inject:
+          - { domain: api.openai.com, header: authorization, format: "Bearer %s" }
+          - { domain: "*.openai.com", header: authorization, format: "Bearer %s" }
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [api.openai.com, "*.openai.com"]

@@ -20,6 +20,11 @@ import (
 type ExtensionValidation struct {
 	Warnings []string
 	Errors   []string
+
+	// profiles and features are the extensions that loaded, each one once.
+	// Loading a spec again would repeat its warnings.
+	profiles []model.Profile
+	features []model.Extension
 }
 
 // ValidateExtensions checks every built-in and user extension and returns the
@@ -49,8 +54,20 @@ func ValidateExtensions(paths model.Paths) (ExtensionValidation, error) {
 	if err := validateUserExtensions(paths, model.KindCommand, &result); err != nil {
 		return result, err
 	}
+	validateDefaultSessions(paths, &result)
 
 	return result, nil
+}
+
+// validateDefaultSessions resolves a session of every tool that loaded with the
+// features that are enabled by default.
+func validateDefaultSessions(paths model.Paths, result *ExtensionValidation) {
+	selected := DefaultEnabledFeatures(result.features)
+	for _, profile := range result.profiles {
+		if _, err := resolveSession(paths, profile, selected, result.features); err != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("tool %q: default session: %v", profile.Name, err))
+		}
+	}
 }
 
 // ValidateExtensionDir validates the single user extension directory dir as an
@@ -269,8 +286,13 @@ func validateSpecContent(paths model.Paths, kind model.ExtensionKind, name strin
 	case model.KindTool:
 		validateToolSpecContent(paths, name, result)
 	default:
-		if _, err := LoadExtension(paths, kind, name); err != nil {
+		ext, err := LoadExtension(paths, kind, name)
+		if err != nil {
 			result.Errors = append(result.Errors, fmt.Sprintf("%s %q: invalid %s: %v", kind.Label(), name, SpecFilename, err))
+			return
+		}
+		if kind == model.KindFeature {
+			result.features = append(result.features, ext)
 		}
 	}
 }
@@ -294,6 +316,7 @@ func validateToolSpecContent(paths model.Paths, name string, result *ExtensionVa
 		result.Errors = append(result.Errors, fmt.Sprintf("tool %q: invalid %s: %v", name, SpecFilename, err))
 		return
 	}
+	result.profiles = append(result.profiles, profile)
 	validateProfileSettings(paths, name, profile, result)
 }
 
@@ -334,9 +357,7 @@ func validateBuiltinFeatureExtensions(paths model.Paths, result *ExtensionValida
 			continue
 		}
 
-		if _, err := LoadFeatureExtension(paths, name); err != nil {
-			result.Errors = append(result.Errors, fmt.Sprintf("feature %q: invalid %s: %v", name, SpecFilename, err))
-		}
+		validateSpecContent(paths, model.KindFeature, name, result)
 
 		installPath := filepath.Join(extDir, model.InstallScriptFilename)
 		if util.PathExists(installPath) {

@@ -31,6 +31,7 @@ Extensions add agents, development tools, and host commands to Enclave.
 | `node-dev` | 70 | on | Node.js dev tools: nvm, typescript, yarn, pnpm |
 | `python-dev` | 70 | on | Python dev tools: black, ruff, mypy, pytest, pre-commit |
 | `theia-dev` | 75 | opt-in | Build and run Theia and other Electron apps: native module headers, Electron runtime libraries, Xvfb, Theia's download domains |
+| `anthropic-api`, `gemini-api`, `openai-api` | 100 | by tool | API key of the provider and the hosts it is released to; added by tools that [require](spec-reference.md#sandbox-kit-spec-v3) it, not selectable |
 
 Select features with the `features` key or `--features`
 ([List options](../configuration.md#list-options)). Built-in tools are listed
@@ -160,9 +161,9 @@ system -> tool-base -> feature-base -> tool-* -> standard (final image)
 |-------|----------|
 | `system` | Base system packages and the non-root `agent` user |
 | `tool-base` | Shared build deps, the private agent Node runtime, helper binaries |
-| `feature-base` | One copy-and-install block per selected feature, in priority order: source tree, apt packages, `install.sh` in the root or user phase. Changing one feature does not re-run the others ([installation order](spec-reference.md#installation-order)). |
+| `feature-base` | One copy-and-install block per selected or required feature, required ones first, then in priority order: source tree, apt packages, `install.sh` in the root or user phase. Changing one feature does not re-run the others ([installation order](spec-reference.md#installation-order)). |
 | `tool-*` | Generated per selected tool; runs `install.sh` through `enclave-install-tool` |
-| `standard` | Final image: the tool stage output on `feature-base`, plus templates and bundled docs. Tagged `:latest`; `--slim` builds it with no features |
+| `standard` | Final image: the tool stage output on `feature-base`, plus templates and bundled docs. Tagged `:latest`; `--slim` builds it with required features only |
 
 Before building, the CLI resolves the tool and feature selection, stages only
 the selected extension trees (user overrides merged onto built-ins) into the

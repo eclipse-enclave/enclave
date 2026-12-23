@@ -10,6 +10,7 @@ package app
 import (
 	"enclave/internal/devcontainer"
 	"enclave/internal/logx"
+	"enclave/internal/model"
 )
 
 func runDevcontainerGenerate(input *CommandInput) int {
@@ -39,13 +40,24 @@ func runDevcontainerGenerate(input *CommandInput) int {
 		return 1
 	}
 
+	selection, err := resolveFeatureSelection(input.Ctx.Paths, buildOptions)
+	if err != nil {
+		logx.Errorf("%v", err)
+		return 1
+	}
+	session, err := selection.resolveSession(input.Ctx.Paths, profile)
+	if err != nil {
+		logx.Errorf("%v", err)
+		return 1
+	}
+
 	force := input.Options.Force
 
 	outPath, err := devcontainer.Generate(devcontainer.GenerateConfig{
 		Image:         buildCfg.ImageName,
 		Tool:          input.Options.Tool,
 		ProjectDir:    project.Dir,
-		SecretEnvVars: profile.DeclaredSecretEnvVars(),
+		SecretEnvVars: model.SecretEnvVars(session.ToolSecrets()),
 		Force:         force,
 	})
 	if err != nil {

@@ -8,7 +8,10 @@ gateway header injection see [Credentials and providers](credentials.md).
 
 - Each extension has exactly one `spec.yaml`, or alternatively `spec.json`.
 - Field names are camelCase. Decoding is strict: an unknown field is a load
-  error, and `schemaVersion` must be `"1"`.
+  error.
+- `schemaVersion` is `"1"`, the format described on this page, or `"3"`, which
+  puts the same fields into a [sandbox kit spec v3](#sandbox-kit-spec-v3)
+  descriptor. The built-in extensions use `"3"`.
 - The authoritative shape is the `specDocument` struct in
   `internal/config/spec.go`.
 - `name` and `kind` are validated against the file's location and directory
@@ -45,6 +48,7 @@ aptPackages: [<packages>]
 needsRoot: <bool>
 failOnInstallError: <bool>
 defaultEnabled: <bool>
+selectable: <bool>
 configDir: <path>
 authFiles: [<files>]
 
@@ -62,6 +66,124 @@ Sections: [tool fields](#tool-fields-sandbox),
 A `kind: command` spec accepts only `schemaVersion`, `kind`, `name`,
 `displayName`, and `description`; see
 [Command extensions](README.md#command-extensions).
+
+## Sandbox kit spec v3
+
+Support for Docker's
+[sandbox kit spec v3](https://github.com/docker/sandbox-kit-spec) is in
+progress. A v3 spec states `kind`, `displayName`, `description` and its kit
+references at the root. Reachable hosts and credentials have capabilities of
+their own. All other fields of this page go into the config of one
+`org.eclipse.enclave/runtime@1` capability:
+
+```yaml
+schemaVersion: "3"
+kind: workload            # a tool; a feature is a mixin
+displayName: Example
+description: Example tool
+requires: [anthropic]
+
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: example
+      sandbox:
+        entrypoint: { run: [example] }
+        configDir: .example
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [downloads.example.com]
+        deny: [telemetry.example.com]
+```
+
+| Declaration | Support |
+|-------------|---------|
+| `provides`, `requires`, `integrates`, `conflicts` | Tools and features. See [References between extensions](#references-between-extensions) |
+| `version` | Version of the `provides` entries that state none |
+| `com.docker.sandbox/credential@1` | Any number, on tools and features. See [Credentials in a v3 spec](credentials.md#credentials-in-a-v3-spec) |
+| `org.eclipse.enclave/credential-binding@1`, `org.eclipse.enclave/host-variable@1` | `optional: false`. See [What `credential@1` cannot say](credentials.md#what-credential1-cannot-say) |
+| `com.docker.sandbox/network-policy@1` | At most one, `optional: false`. See [Network policy](#network-policy) |
+| Other capabilities | Skipped with a warning when `optional: true`, otherwise a load error |
+| `providesFrom`, `providesCommands`, capability groups, kit sets, `build`, `dockerfile`, `args` and `${{ kit.args.* }}` references | Load error |
+
+`kind: command` has no v3 form.
+
+### Network policy
+
+`runtime.allow` and `runtime.deny` replace `network.allowedDomains` and
+`network.deniedDomains`, which are load errors in a v3 spec. A policy needs no
+credential next to it. Deny wins over allow.
+
+Entries are host names such as `example.com` or `*.example.com`. Enclave matches
+them more broadly than v3 defines them:
+
+| Entry | v3 | Enclave |
+|-------|----|---------|
+| `example.com` | That host | The host and all its subdomains |
+| `*.example.com` | One more label, such as `a.example.com` | `example.com` and all its subdomains, such as `a.b.example.com` |
+
+So a session can reach more hosts than the author wrote, and a deny entry also
+blocks more. The hosts that receive a credential follow
+[similar rules](credentials.md#credentials-in-a-v3-spec).
+
+These are load errors, and the message names the entry:
+
+- `*` and `**`, and a wildcard anywhere but in a leading `*.`.
+- `*.com` and other wildcards above a single label.
+- A host with a port. Enclave filters by host name and cannot limit the port.
+
+An `install` policy is a load error too, because the image build has
+unrestricted network access.
+
+### References between extensions
+
+Tools and features refer to each other by the names in `provides`. The name of
+an extension itself is not one of them.
+
+| Field | Entry | Effect in a session |
+|-------|-------|---------------------|
+| `provides` | `gh` or `gh@2.98.0` | Offers the name. Only one member of a session can |
+| `requires` | `gh` or `gh >= 2, < 3` | Adds the feature that provides the name if it is missing |
+| `integrates` | as `requires` | Adds nothing. Refuses a provider in another version |
+| `conflicts` | `gh` | Refuses any provider, also a default or an added one |
+
+An entry with a version is only met by a provider that states one. What an
+extension provides itself does not count for its own entries.
+
+References are resolved when a session starts, not when an extension loads:
+
+- A `requires` entry is met by the tool or a selected feature that provides the
+  name, otherwise by the only installed feature that does. That feature then
+  joins the session and its image with its own references, also with `--slim`
+  or after `--features -<name>`.
+- If several installed features provide the name and none is selected, the
+  session fails and lists the `--features +<name>` choices. `--slim` discards
+  the selection; use `--features <name>` instead.
+- Enclave never drops a feature to resolve a conflict. The error names both
+  sides and the `--features -<name>` that helps, if any.
+- A tool is never added. A feature that requires a name only another tool
+  provides stops the session.
+- A credential id or environment variable can have only one owner among the tool
+  and its features.
+- `providers[].credentials` can name a credential of a required feature.
+
+In a session and in its image, a feature comes after the ones it requires or
+integrates with, then `priority` and name decide. For example, its
+`environment.variables` win over theirs. A cycle is an error. This order has two
+limits:
+
+- The image installs features before the tool, even if a feature requires the
+  tool.
+- `files/home`, `initFiles`, `files/workspace`, `feature-entrypoint.d/` scripts
+  and `startup` commands are applied in alphabetical order of the features.
+
+The QEMU backend installs no features. It refuses a session with a required
+feature that has build steps, `files/`, `initFiles`, `startup` commands or
+`feature-entrypoint.d/`.
+
+`run`, `update`, `network print` and `devcontainer` apply the same rules.
+`enclave validate-extensions` checks every tool with the default features.
 
 ## Tool files
 
@@ -225,9 +347,13 @@ Honored for tools and features.
 | Field | Behavior |
 |-------|----------|
 | `environment.variables` | Env vars injected into the container. Enabled features contribute first; the tool spec wins on key conflicts. Keys must be valid POSIX names. Reserved names (`PROJECT_DIR`, `HOST_PROJECT_DIR`, `TOOL`, anything prefixed `ENCLAVE_`) are skipped with a warning. |
-| `environment.proxyManaged` | Credential env aliases that receive the gateway placeholder instead of the raw value. Each entry must match a declared `credentials.sources.<id>.env` alias; a typo is a load error. Entries are unioned across the tool spec and all enabled features. See [Placeholders](credentials.md#placeholders). |
+| `environment.proxyManaged` | Credential env aliases that receive the gateway placeholder instead of the raw value. Each entry must match a declared credential variable: a `credentials.sources.<id>.env` alias, or one of a `credential@1` or `credential-binding@1`; a typo is a load error. Entries are unioned across the tool spec and all enabled features. See [Placeholders](credentials.md#placeholders). |
 
 ## Network (`network`)
+
+These fields are for v1 specs. In a v3 spec they are a load error; use a
+[network policy](#network-policy) and
+[credentials](credentials.md#credentials-in-a-v3-spec) instead.
 
 | Field | Purpose |
 |-------|---------|
@@ -319,9 +445,11 @@ caches:
 | `needsRoot` | `false` | Run `install.sh` as root |
 | `failOnInstallError` | `false` | Make this feature's install failure fatal |
 | `defaultEnabled` | `true` | Installed when the user does not select features explicitly |
+| `selectable` | `true` | Whether users can select the feature. With `false` it only joins sessions in which something requires it, so it needs `provides` ([v3](#sandbox-kit-spec-v3) only) and is never enabled by default |
 | `configDir`, `authFiles` | none | Config directory and auth files for shared tooling such as `github-cli` or `gitlab-cli` |
 
-Features may also declare `credentials` and `network`, for example:
+Features may also declare `credentials` and `network`, for example in a v1 spec
+(a v3 spec uses [capabilities](credentials.md#credentials-in-a-v3-spec)):
 
 ```yaml
 schemaVersion: "1"
@@ -346,19 +474,26 @@ network:
 
 ### Installation order
 
-The CLI generates one source-copy and install block per selected feature, in
-priority order: copy the feature's directory, make it readable and executable,
-install its apt packages, then run its `install.sh` in the root or user phase.
-Adding, removing, or changing one feature only invalidates layers at or after
-its position; the other features stay cached.
+The CLI generates one source-copy and install block per feature of the session:
+copy the feature's directory, make it readable and executable, install its apt
+packages, then run its `install.sh` in the root or user phase. A feature comes
+after the ones it [requires or integrates with](#references-between-extensions),
+then `priority` and name decide. Adding, removing, or changing one feature only
+invalidates layers at or after its position; the other features stay cached.
 
 A direct `docker build .` uses an aggregated fallback instead: all apt packages
-together, then all root scripts, then all user scripts. It re-runs every
-feature whenever the selection changes.
+together, then all root scripts, then all user scripts, each by `priority` and
+name. It re-runs every feature whenever the selection changes, and does not add
+required features.
 
-Either way, a feature must be self-contained. Its `install.sh` may rely only on
-its own `aptPackages` or its own downloads, never on packages contributed by
-another feature.
+A feature's `install.sh` may rely on its own `aptPackages`, its own downloads,
+and what the features in its `requires` install, never on any other feature. One
+it `integrates` with is installed before it as well, but may be absent. Two
+things of a required feature can be missing at that point:
+
+- Its `files/home`, which the build copies after all installs.
+- Everything, if its install failed with only a warning. Set
+  `failOnInstallError: true` in a feature that others build on.
 
 ### Install failures
 
@@ -379,8 +514,9 @@ strict build. For a direct Docker build, pass
 Users select features with the `features` config key or `--features`; see
 [List options](../configuration.md#list-options). Changing the selection
 changes the image hash, so the next run rebuilds the image with only the
-selected features. `--slim` and the qemu backend enable no features.
-Devcontainer mode enables none unless features are set explicitly; `+`/`-`
+selected features and the ones that the tool or a selected feature requires.
+`--slim` and the qemu backend select no features.
+Devcontainer mode selects none unless features are set explicitly; `+`/`-`
 entries then start from no features.
 
 ## Build selection

@@ -104,10 +104,10 @@ code yourself.
 | Runs an install or startup script | `install.sh`, `commands.install`, `commands.startup` |
 | Install steps running as root | `commands.install` entries without `user` (default root, independent of `needsRoot`) |
 | Runs an update probe in a container on each automatic update check | `check-update.sh` |
-| Widens the network allowlist or denies domains | `network.allowedDomains`, `network.deniedDomains` |
+| Widens the network allowlist or denies domains | `network.allowedDomains`, `network.deniedDomains`, or `network-policy@1` |
 | Publishes a container port on the host | `ports` |
 | Declares per-project cache mounts in the container home | `caches` |
-| Declares credentials and where they are released as HTTP headers | `credentials`, `network.serviceAuth` |
+| Declares credentials and where they are released as HTTP headers | `credentials`, `network.serviceAuth`, or `credential@1`, `credential-binding@1` and `host-variable@1` |
 | Turns on the approval-bypass flag (active by default once declared) | `sandbox.yoloFlag` |
 | Appends its own argv for continue, resume, or no-memory (can carry the same flag) | `sandbox.continueArgs`, `resumeArgs`, `noMemoryArgs` |
 | Keeps a writable agent-memory directory between sessions, and at what scope | `sandbox.memoryDir`, `memoryScope` |

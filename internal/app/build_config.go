@@ -128,7 +128,7 @@ func derivePerToolImageName(tool string, prefix string, hash string, target stri
 
 func buildArgsHashSuffix(opts model.BuildOptions, tool string) string {
 	agentTools := resolveAgentToolsArg(tool)
-	features := resolveFeaturesArg(opts)
+	features := requestedFeatures(opts)
 	suffix := "agent-tools-" + util.HashString(agentTools) + "-features-" + util.HashString(features)
 	if opts.UseRemoteUser {
 		suffix += "-remote-user"

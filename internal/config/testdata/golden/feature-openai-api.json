@@ -1,0 +1,28 @@
+{
+  "type": "mixin",
+  "name": "openai-api",
+  "display_name": "OpenAI API",
+  "description": "OpenAI API key and the hosts it is released to",
+  "provides": [
+    "openai"
+  ],
+  "required_only": true,
+  "priority": 100,
+  "secrets": {
+    "openai-api-key": {
+      "env_vars": [
+        "OPENAI_API_KEY"
+      ],
+      "release": {
+        "http": {
+          "hosts": [
+            "*.openai.com",
+            "api.openai.com"
+          ],
+          "header": "authorization",
+          "format": "Bearer %s"
+        }
+      }
+    }
+  }
+}

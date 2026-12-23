@@ -9,6 +9,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -161,7 +162,11 @@ func resolveFeatureSelection(paths model.Paths, build model.BuildOptions) (featu
 	if err != nil {
 		return featureSelection{}, err
 	}
-	selection := featureSelection{selected: selectFeatures(allFeatures, build)}
+	selected, err := selectBuildFeatures(allFeatures, build)
+	if err != nil {
+		return featureSelection{}, err
+	}
+	selection := featureSelection{selected: selected}
 	requested := make(map[string]bool, len(selection.selected))
 	for _, name := range selection.selected {
 		requested[name] = true
@@ -179,6 +184,13 @@ func resolveFeatureSelection(paths model.Paths, build model.BuildOptions) (featu
 		}
 	}
 	return selection, nil
+}
+
+// resolveSession resolves a session of profile with the enabled features. A
+// requirement holds under --slim and against a "-name" directive, because the
+// tool or feature that has it does not work without.
+func (s featureSelection) resolveSession(paths model.Paths, profile model.Profile) (config.Session, error) {
+	return config.ResolveSession(paths, profile, s.enabled)
 }
 
 // featureSelectionWarnings describes why a selection resolved with err is
@@ -203,6 +215,23 @@ func (s featureSelection) enabledNames() []string {
 	names := featureNameList(s.enabled)
 	sort.Strings(names)
 	return names
+}
+
+// selectBuildFeatures resolves the selection among the features a user can
+// select. Naming another one is an error; removing it is a no-op.
+func selectBuildFeatures(features []model.Extension, build model.BuildOptions) ([]string, error) {
+	selectable := config.SelectableFeatures(features)
+	for _, raw := range build.Features {
+		name := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "+"))
+		if hasFeature(features, name) && !hasFeature(selectable, name) {
+			return nil, fmt.Errorf("feature %q cannot be selected; tools get it through requires", name)
+		}
+	}
+	return selectFeatures(selectable, build), nil
+}
+
+func hasFeature(features []model.Extension, name string) bool {
+	return slices.ContainsFunc(features, func(feature model.Extension) bool { return feature.Name == name })
 }
 
 func selectFeatures(allFeatures []model.Extension, build model.BuildOptions) []string {

@@ -247,6 +247,20 @@ func TestAddOptInFeaturePrintsEnableHint(t *testing.T) {
 	}
 }
 
+func TestAddRequiredOnlyFeaturePrintsNoEnableHint(t *testing.T) {
+	files := map[string]string{
+		"extensions/features/llm-api/spec.yaml": "schemaVersion: \"3\"\nkind: mixin\nprovides: [llm]\ncapabilities:\n" +
+			"  - type: org.eclipse.enclave/runtime@1\n    config: { name: llm-api, selectable: false, defaultEnabled: false }\n",
+	}
+	env, out := testEnv(t, newFakeFetcher(t, "a1b2c3d4", files), "")
+	if _, err := Add(context.Background(), env, addRequest()); err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if text := out.String(); strings.Contains(text, "--features +") || !strings.Contains(text, "joins the sessions of tools that require it") {
+		t.Fatalf("unexpected hint for a feature that cannot be selected:\n%s", text)
+	}
+}
+
 // TestAddAllKeepsValidationFailuresPerExtension pins the attribution of a
 // staged-validation failure when several extensions are installed in one run:
 // the invalid one fails, and every other selected extension is installed and

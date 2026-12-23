@@ -149,7 +149,7 @@ See [Networking](networking.md).
 | `sensitive_dir_exceptions` | Sensitive paths allowed to be mounted; mounts nothing |
 | `base_image` | Base image override; see [Tools and images](tools.md) |
 | `devcontainer` | Derive the base image from devcontainer.json |
-| `slim` | Build without features |
+| `slim` | Build without features, except the ones the tool [requires](extensions/spec-reference.md#references-between-extensions) |
 | `features` | Features to enable; see [Selections](#selections) |
 | `use_remote_user` | Honor devcontainer `remoteUser` for agent sessions |
 | `image_name` | Override the image name/tag |

@@ -125,6 +125,7 @@ type SpecSummary struct {
 	YoloFlag              string
 	YoloEnabled           bool
 	DefaultEnabled        *bool
+	Selectable            *bool
 	DefaultIncluded       *bool
 	// RuntimeFields are the top-level keys the document sets beyond its
 	// metadata, spelled as in the document. Empty means the spec only
@@ -161,6 +162,7 @@ func summarizeSpecDocument(doc specDocument) SpecSummary {
 		NeedsRoot:       doc.NeedsRoot,
 		AptPackages:     doc.AptPackages,
 		DefaultEnabled:  doc.DefaultEnabled,
+		Selectable:      doc.Selectable,
 		DefaultIncluded: doc.DefaultIncluded,
 		RuntimeFields:   specRuntimeFields(doc),
 	}

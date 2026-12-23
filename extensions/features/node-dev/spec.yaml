@@ -5,10 +5,14 @@
 #
 # SPDX-License-Identifier: MIT
 
-schemaVersion: "1"
+schemaVersion: "3"
 kind: mixin
-name: node-dev
 displayName: Node.js Development Tools
 description: Node.js development tools (nvm, typescript, yarn, pnpm)
-priority: 70
-failOnInstallError: true
+
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: node-dev
+      priority: 70
+      failOnInstallError: true

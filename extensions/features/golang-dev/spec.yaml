@@ -5,13 +5,17 @@
 #
 # SPDX-License-Identifier: MIT
 
-schemaVersion: "1"
+schemaVersion: "3"
 kind: mixin
-name: golang-dev
 displayName: Go Development
 description: Go toolchain and the delve debugger
-defaultEnabled: false
-priority: 45
-aptPackages:
-  - golang-go
-  - delve
+
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: golang-dev
+      defaultEnabled: false
+      priority: 45
+      aptPackages:
+        - golang-go
+        - delve

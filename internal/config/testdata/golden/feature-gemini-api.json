@@ -1,0 +1,26 @@
+{
+  "type": "mixin",
+  "name": "gemini-api",
+  "display_name": "Gemini API",
+  "description": "Gemini API key and the host it is released to",
+  "provides": [
+    "gemini"
+  ],
+  "required_only": true,
+  "priority": 100,
+  "secrets": {
+    "gemini-api-key": {
+      "env_vars": [
+        "GEMINI_API_KEY"
+      ],
+      "release": {
+        "http": {
+          "hosts": [
+            "generativelanguage.googleapis.com"
+          ],
+          "header": "x-goog-api-key"
+        }
+      }
+    }
+  }
+}

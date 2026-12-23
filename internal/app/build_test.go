@@ -38,7 +38,7 @@ func TestRuntimeImageBuildPlanNoRebuildSkipsUpdateProbe(t *testing.T) {
 	}
 	for _, noRebuild := range []bool{true, false} {
 		opts := model.BuildOptions{Slim: true, NoRebuild: noRebuild}
-		plan, err := resolveRuntimeImageBuildPlan(paths, buildConfig{ImageName: "enclave:test"}, opts, "codex", home, false, now, probe)
+		plan, err := resolveRuntimeImageBuildPlan(paths, buildConfig{ImageName: "enclave:test"}, opts, toolSession("codex"), home, false, now, probe)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -393,7 +393,7 @@ func TestBuildImageDoesNotCommitAgentUpdateStampsOnFailure(t *testing.T) {
 		"structural-hash",
 		buildConfig{ImageName: "enclave:test", Target: "standard"},
 		model.BuildOptions{},
-		"codex",
+		toolSession("codex"),
 		agentUpdatePlan{
 			Tools:                    []string{"codex"},
 			Stamps:                   map[string]string{"codex": stamp},
@@ -441,7 +441,7 @@ func TestBuildImageCommitsAgentUpdateStampsOnSuccess(t *testing.T) {
 		"structural-hash",
 		buildConfig{ImageName: "enclave:test", Target: "standard"},
 		model.BuildOptions{},
-		"codex",
+		toolSession("codex"),
 		agentUpdatePlan{
 			Tools:                    []string{"codex"},
 			Stamps:                   map[string]string{"codex": stamp},
@@ -507,15 +507,12 @@ func TestFeatureInstallStrictBuildArgAndHash(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		selection, err := resolveRuntimeImageSelection(paths, opts, "codex")
+		session := resolveTestSession(t, paths, opts, model.Profile{Name: "codex"})
+		_, hash, err := needsRebuildForSelection(paths, cfg, sessionImageSelection(session))
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, hash, err := needsRebuildForSelection(paths, cfg, selection)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := buildImage(context.Background(), paths, host, hash, cfg, opts, "codex", agentUpdatePlan{}); err != nil {
+		if err := buildImage(context.Background(), paths, host, hash, cfg, opts, session, agentUpdatePlan{}); err != nil {
 			t.Fatal(err)
 		}
 		arg, present := captured.BuildArgs[model.EnvFeatureInstallStrict]
@@ -578,7 +575,7 @@ func TestBuildImageUsesExplicitBuildIdentityAndBuildxCache(t *testing.T) {
 			BuildxCacheDir:  cacheDir,
 			BuildxCacheFrom: []string{"type=registry,ref=example.test/cache"},
 		},
-		"codex",
+		toolSession("codex"),
 		agentUpdatePlan{
 			Tools:      []string{"codex"},
 			Stamps:     map[string]string{"codex": "unknown"},
@@ -1106,10 +1103,7 @@ func TestPrepareBuildContextPreservesEmptyFeaturesDirectory(t *testing.T) {
 			paths := writeTestBuildPaths(t)
 			paths.FeaturesDir = filepath.Join(paths.ExtensionsDir, "features")
 			writeAppFile(t, filepath.Join(paths.FeaturesDir, "unused", "spec.yaml"), "schemaVersion: \"1\"\nkind: mixin\nname: unused\n", 0o644)
-			selection, err := resolveRuntimeImageSelection(paths, tc.opts, "claude")
-			if err != nil {
-				t.Fatalf("resolveRuntimeImageSelection: %v", err)
-			}
+			selection := sessionImageSelection(resolveTestSession(t, paths, tc.opts, model.Profile{Name: "claude"}))
 			contextDir, cleanup, err := prepareBuildContext(paths, selection)
 			if err != nil {
 				t.Fatalf("prepareBuildContext: %v", err)
@@ -1123,9 +1117,6 @@ func TestPrepareBuildContextPreservesEmptyFeaturesDirectory(t *testing.T) {
 				t.Fatalf("staged features must be empty, got %v", entries)
 			}
 			assertPathExists(t, filepath.Join(contextDir, "extensions", "tools", "claude", "spec.yaml"))
-			if got := resolveFeaturesArg(tc.opts); got != "" {
-				t.Errorf("FEATURES build arg = %q, want empty", got)
-			}
 		})
 	}
 }
@@ -1215,6 +1206,25 @@ func writeTestAgentUpdateFingerprint(t *testing.T, home string, tool string, fin
 	if err := os.WriteFile(fingerprintFile, []byte(fingerprint+"\n"), 0o600); err != nil {
 		t.Fatalf("os.WriteFile returned error: %v", err)
 	}
+}
+
+// toolSession is a session of a tool without features.
+func toolSession(tool string) config.Session {
+	return config.Session{Profile: model.Profile{Name: tool}}
+}
+
+// resolveTestSession resolves the session a run of profile with opts has.
+func resolveTestSession(t *testing.T, paths model.Paths, opts model.BuildOptions, profile model.Profile) config.Session {
+	t.Helper()
+	selection, err := resolveFeatureSelection(paths, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := selection.resolveSession(paths, profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return session
 }
 
 func writeTestBuildPaths(t *testing.T) model.Paths {

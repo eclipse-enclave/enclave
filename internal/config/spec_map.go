@@ -122,6 +122,9 @@ func validateProxyManaged(doc specDocument, specPath string) error {
 	}
 	for _, name := range doc.Environment.ProxyManaged {
 		if _, ok := declared[name]; !ok {
+			if doc.SchemaVersion == SpecSchemaVersionV3 {
+				return fmt.Errorf("%s: environment.proxyManaged[%q] does not match any variable of a credential@1 or credential-binding@1", specPath, name)
+			}
 			return fmt.Errorf("%s: environment.proxyManaged[%q] does not match any credentials.sources env alias", specPath, name)
 		}
 	}
@@ -342,11 +345,15 @@ func buildCaches(doc specDocument) []model.CacheConfig {
 // runtime model.Profile used by the existing run path.
 func specToProfile(doc specDocument) model.Profile {
 	p := model.Profile{
-		Name:      doc.Name,
-		Providers: buildProviders(doc),
-		Secrets:   buildSecrets(doc),
-		Ports:     buildPorts(doc),
-		Caches:    buildCaches(doc),
+		Name:       doc.Name,
+		Provides:   doc.Provides,
+		Requires:   doc.Requires,
+		Integrates: doc.Integrates,
+		Conflicts:  doc.Conflicts,
+		Providers:  buildProviders(doc),
+		Secrets:    buildSecrets(doc),
+		Ports:      buildPorts(doc),
+		Caches:     buildCaches(doc),
 	}
 	if doc.Network != nil {
 		p.AllowedDomains = doc.Network.AllowedDomains
@@ -408,6 +415,10 @@ func specToExtension(doc specDocument) (model.Extension, extensionManifestState)
 		NeedsRoot:   doc.NeedsRoot,
 		ConfigDir:   doc.ConfigDir,
 		AuthFiles:   doc.AuthFiles,
+		Provides:    doc.Provides,
+		Requires:    doc.Requires,
+		Integrates:  doc.Integrates,
+		Conflicts:   doc.Conflicts,
 		Secrets:     buildSecrets(doc),
 		Ports:       buildPorts(doc),
 		Caches:      buildCaches(doc),
@@ -455,6 +466,11 @@ func specToExtension(doc specDocument) (model.Extension, extensionManifestState)
 	}
 	if state.DefaultEnabledSet {
 		ext.DefaultEnabled = *doc.DefaultEnabled
+	}
+	if doc.Selectable != nil && !*doc.Selectable {
+		ext.RequiredOnly = true
+		// The mixin default is true, which would contradict it.
+		state.DefaultEnabledSet = true
 	}
 	if state.DefaultIncludedSet {
 		ext.DefaultIncluded = *doc.DefaultIncluded

@@ -34,6 +34,8 @@ type mergedExtensionFile struct {
 	Mode         os.FileMode
 }
 
+// runtimeImageSelection names the extensions of an image. The build installs
+// the features in the given order.
 type runtimeImageSelection struct {
 	Tools    []string
 	Features []string
@@ -521,11 +523,8 @@ func featureInstallStrict(buildCfg buildConfig, selection runtimeImageSelection)
 	return buildCfg.FeatureInstallStrict && len(selection.Features) > 0
 }
 
-func resolveRuntimeImageBuildPlan(paths model.Paths, buildCfg buildConfig, opts model.BuildOptions, tool string, home string, forceAll bool, now time.Time, probe toolFingerprintProbe) (runtimeImageBuildPlan, error) {
-	selection, err := resolveRuntimeImageSelection(paths, opts, tool)
-	if err != nil {
-		return runtimeImageBuildPlan{}, err
-	}
+func resolveRuntimeImageBuildPlan(paths model.Paths, buildCfg buildConfig, opts model.BuildOptions, session config.Session, home string, forceAll bool, now time.Time, probe toolFingerprintProbe) (runtimeImageBuildPlan, error) {
+	selection := sessionImageSelection(session)
 	structuralRebuild, combinedHash, err := needsRebuildForSelection(paths, buildCfg, selection)
 	if err != nil {
 		return runtimeImageBuildPlan{}, err
@@ -547,7 +546,7 @@ func resolveRuntimeImageBuildPlan(paths model.Paths, buildCfg buildConfig, opts 
 	}, nil
 }
 
-func buildImage(ctx context.Context, paths model.Paths, host model.Host, combinedHash string, buildCfg buildConfig, opts model.BuildOptions, tool string, updates agentUpdatePlan) error {
+func buildImage(ctx context.Context, paths model.Paths, host model.Host, combinedHash string, buildCfg buildConfig, opts model.BuildOptions, session config.Session, updates agentUpdatePlan) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -557,10 +556,7 @@ func buildImage(ctx context.Context, paths model.Paths, host model.Host, combine
 	}
 	warnAppRootModeIssues(paths.AppRoot)
 
-	selection, err := resolveRuntimeImageSelection(paths, opts, tool)
-	if err != nil {
-		return err
-	}
+	selection := sessionImageSelection(session)
 	contextDir, cleanupContext, err := prepareBuildContext(paths, selection)
 	if err != nil {
 		return err
@@ -593,10 +589,8 @@ func buildImage(ctx context.Context, paths model.Paths, host model.Host, combine
 
 	buildTimestamp := time.Now().UTC().Format(time.RFC3339)
 
-	agentTools := resolveAgentToolsArg(tool)
-	features := resolveFeaturesArg(opts)
-	logDevcontainerFeatureSelection(opts, features)
-	logEmptyFeatureSelection(opts, selection.Features)
+	logDevcontainerFeatureSelection(opts, requestedFeatures(opts))
+	logEmptyFeatureSelection(opts)
 
 	cacheFrom := resolveCacheFrom(opts, buildCfg)
 	username := model.ContainerUser
@@ -610,8 +604,8 @@ func buildImage(ctx context.Context, paths model.Paths, host model.Host, combine
 		"USER_ID":     buildUID,
 		"GROUP_ID":    buildGID,
 		"USERNAME":    username,
-		"AGENT_TOOLS": agentTools,
-		"FEATURES":    features,
+		"AGENT_TOOLS": resolveAgentToolsArg(session.Profile.Name),
+		"FEATURES":    strings.Join(selection.Features, " "),
 	}
 	if featureInstallStrict(buildCfg, selection) {
 		buildArgs[model.EnvFeatureInstallStrict] = "1"
@@ -750,7 +744,9 @@ func resolveAgentToolsArg(tool string) string {
 	return strings.TrimSpace(tool)
 }
 
-func resolveFeaturesArg(opts model.BuildOptions) string {
+// requestedFeatures returns the feature selection as the user made it, without
+// what requires entries add. It identifies the image variant.
+func requestedFeatures(opts model.BuildOptions) string {
 	if opts.Slim {
 		return "" // --slim means no features
 	}
@@ -764,29 +760,20 @@ func resolveFeaturesArg(opts model.BuildOptions) string {
 	return model.SelectionDefault
 }
 
-func resolveRuntimeImageSelection(paths model.Paths, opts model.BuildOptions, tool string) (runtimeImageSelection, error) {
-	selection := runtimeImageSelection{
-		Tools:    []string{},
-		Features: []string{},
+// sessionImageSelection returns what the image of a session contains: its tool
+// and all of its features, in the order the session resolved.
+func sessionImageSelection(session config.Session) runtimeImageSelection {
+	return runtimeImageSelection{
+		Tools:    []string{session.Profile.Name},
+		Features: featureNameList(session.Features),
 	}
-
-	// Images are always per-tool: the selection is exactly the resolved tool.
-	if name := strings.TrimSpace(tool); name != "" {
-		selection.Tools = []string{name}
-	}
-
-	features, err := resolveFeatureSelection(paths, opts)
-	if err != nil {
-		return runtimeImageSelection{}, err
-	}
-	selection.Features = features.selected
-	return selection, nil
 }
 
-// resolveFeatureInstalls turns the selected feature names into ordered
-// per-feature install descriptors for Dockerfile generation. Metadata (priority,
-// apt packages, root requirement) comes from each feature's manifest; HasScript
-// reflects an executable install.sh resolved with user-override precedence.
+// resolveFeatureInstalls turns the selected feature names into per-feature
+// install descriptors for Dockerfile generation, in the given order. Metadata
+// (priority, apt packages, root requirement) comes from each feature's manifest;
+// HasScript reflects an executable install.sh resolved with user-override
+// precedence.
 func resolveFeatureInstalls(paths model.Paths, selected []string, warnConflicts bool) ([]featureInstall, error) {
 	if len(selected) == 0 {
 		return nil, nil
@@ -810,7 +797,7 @@ func resolveFeatureInstalls(paths model.Paths, selected []string, warnConflicts 
 			// Selected feature is unavailable; the build context omits it too.
 			continue
 		}
-		hasScript := featureHasExecutableInstall(paths, name)
+		hasScript := config.FeatureHasExecutableInstall(paths, name)
 		hasInstallCmds := len(ext.InstallCommandUsers) > 0
 		if hasInstallCmds && hasScript && warnConflicts {
 			// install.sh is the escape hatch and wins; the declarative
@@ -844,33 +831,6 @@ func anyRootInstallUser(users []string) bool {
 	return false
 }
 
-// featureHasExecutableInstall reports whether the feature has an install.sh
-// that should be run. Built-in install scripts are made executable in the
-// generated Dockerfile so a damaged installed app-root mode cannot silently
-// skip them; user extension scripts still have to opt in with an execute bit.
-func featureHasExecutableInstall(paths model.Paths, name string) bool {
-	path, ok := config.ResolveFeatureFile(paths, name, model.InstallScriptFilename)
-	if !ok {
-		return false
-	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-	if isBuiltinAppRootPath(paths, path) {
-		return true
-	}
-	return info.Mode()&0o111 != 0
-}
-
-func isBuiltinAppRootPath(paths model.Paths, path string) bool {
-	if strings.TrimSpace(paths.AppRoot) == "" {
-		return false
-	}
-	builtinRoot := filepath.Join(paths.AppRoot, "extensions")
-	return util.PathWithin(builtinRoot, path)
-}
-
 // reuseRuntimeImageByContentHash retags an existing local image that already
 // carries the target content hash, avoiding a rebuild when the build inputs are
 // byte-for-byte identical (for example the same selection on a different branch
@@ -902,16 +862,16 @@ func logDevcontainerFeatureSelection(opts model.BuildOptions, features string) {
 
 // logEmptyFeatureSelection explains a build without features from an
 // explicitly empty selection, which older versions resolved to the defaults.
-func logEmptyFeatureSelection(opts model.BuildOptions, selected []string) {
-	if opts.Slim || opts.Devcontainer || opts.Features == nil || len(selected) > 0 {
+func logEmptyFeatureSelection(opts model.BuildOptions) {
+	if opts.Slim || opts.Devcontainer || opts.Features == nil || requestedFeatures(opts) != "" {
 		return
 	}
-	logx.Infof("Building without features: the feature selection is empty (\"features\": [] or --features none).")
+	logx.Infof("Building without optional features: the feature selection is empty (\"features\": [] or --features none).")
 }
 
 func devcontainerFeatureSelectionMessage(features string) string {
 	if strings.TrimSpace(features) == "" {
-		return "Devcontainer mode: no enclave features enabled (use --features to add)."
+		return "Devcontainer mode: no enclave features selected (use --features to add)."
 	}
 	return fmt.Sprintf("Devcontainer mode: features enabled: %s", strings.ReplaceAll(features, " ", ", "))
 }

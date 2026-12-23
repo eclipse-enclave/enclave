@@ -4,6 +4,9 @@
   "display_name": "GitLab CLI",
   "description": "GitLab CLI (glab)",
   "needs_root": true,
+  "provides": [
+    "glab"
+  ],
   "priority": 50,
   "secrets": {
     "gitlab-host": {

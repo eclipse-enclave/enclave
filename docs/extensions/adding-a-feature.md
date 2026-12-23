@@ -34,16 +34,17 @@ feature.
 | `skills/` | Agent skills added to the tool's skills when the feature is enabled |
 | `commands/host/<name>` | Host commands; see [Custom commands](../commands.md#shipping-host-commands-in-an-extension) |
 
-`install.sh` may rely only on the feature's own `aptPackages` or its own
-downloads, never on packages from another feature; see
+`install.sh` may rely on the feature's own `aptPackages`, its own downloads, and
+the features it `requires`, never on any other feature; see
 [Installation order](spec-reference.md#installation-order).
 
 ## 3. Declare network, credentials, ports, caches (optional)
 
-- `network.allowedDomains` for hosts the tooling must reach.
+- `network.allowedDomains` for hosts the tooling must reach. In a v3 spec, use a
+  [network policy](spec-reference.md#network-policy).
 - `credentials`, `serviceDomains`, `serviceAuth`, `configDir`, `authFiles` for
-  authenticated tooling such as `github-cli`; see
-  [Credentials and providers](credentials.md).
+  authenticated tooling such as `github-cli`. A v3 spec uses `credential@1`
+  instead of the first three; see [Credentials and providers](credentials.md).
 - `ports` and `caches`; see [Ports](spec-reference.md#ports-ports) and
   [Project caches](spec-reference.md#project-caches-caches).
 
@@ -60,7 +61,7 @@ downloads, never on packages from another feature; see
 
 | Setting | Guideline |
 |---------|-----------|
-| `priority` | Lower installs earlier. Use 40–60 for core tools, 70–80 for language tools, 90+ for shell and UI. |
+| `priority` | Lower installs earlier, but always after the features it requires. Use 40–60 for core tools, 70–80 for language tools, 90+ for shell and UI. |
 | `aptPackages` | Prefer apt packages over `install.sh` when possible. |
 | `needsRoot` | Set `true` only if the install script needs root, for example to add apt repositories. |
 | `feature-entrypoint.d/` | Use sparingly; these scripts run on every container start. |

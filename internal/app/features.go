@@ -37,10 +37,11 @@ func runFeatures(ctx *AppContext, req *extinstall.Request, opts model.Options, s
 	if !validated {
 		logx.Warnf("A run with these options would fail: %v", err)
 	}
+	selectable := config.SelectableFeatures(features)
 	enabled := make(map[string]bool)
 	if !featuresDisabled(run.BuildOptions) {
-		for _, name := range selectFeatures(features, run.BuildOptions) {
-			enabled[name] = true
+		for _, name := range selectFeatures(selectable, run.BuildOptions) {
+			enabled[name] = hasFeature(selectable, name)
 		}
 	}
 
@@ -66,6 +67,8 @@ func runFeatures(ctx *AppContext, req *extinstall.Request, opts model.Options, s
 		switch {
 		case enabled[feature.Name]:
 			fmt.Printf("✓ %s%s\n", feature.Name, suffix)
+		case !hasFeature(selectable, feature.Name):
+			fmt.Printf("- %s%s (added by tools that require it)\n", feature.Name, suffix)
 		case validated && run.Backend == backend.NameQEMU:
 			fmt.Printf("✗ %s%s (disabled by qemu backend%s)\n", feature.Name, suffix, fromSource(sources.Backend, ctx.ProjectDir))
 		case run.Slim:

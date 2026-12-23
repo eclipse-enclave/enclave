@@ -5,9 +5,13 @@
 #
 # SPDX-License-Identifier: MIT
 
-schemaVersion: "1"
+schemaVersion: "3"
 kind: mixin
-name: python-dev
 displayName: Python Development Tools
 description: Python development tools (black, ruff, mypy, pytest, pre-commit, etc.)
-priority: 70
+
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: python-dev
+      priority: 70

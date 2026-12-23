@@ -180,12 +180,13 @@ example `enclave network print --features +github-cli --allow-domain api.example
   `--allow-all-network`.
 - Not shown: sessions started with `enclave devcontainer run|shell` (no flag
   selects devcontainer mode, and it drops the default features), and hosts
-  chosen at start through `serviceAuth.hostsFromCredential`.
+  chosen at start through `serviceAuth.hostsFromCredential` or `hostsFrom`.
 - In unrestricted mode, `print` emits only `# Mode: unrestricted`.
 - Invalid options make `print` and `diff` fail (`print` also rejects an unknown
   tool); `status` warns and summarizes the tool spec and policy files.
-- `apply` and the running-gateway comparison in `status` use the tool spec and
-  policy files only, not the options a session recorded.
+- `apply` and the running-gateway comparison in `status` use the tool spec, the
+  features it requires and the policy files only, not the options a session
+  recorded.
 
 Changes are global only; `--project` scope is planned. `add-domain`,
 `remove-domain`, and `set-mode` apply the result to running gateways of the

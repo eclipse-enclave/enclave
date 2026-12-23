@@ -54,15 +54,12 @@ func TestExplicitEmptyFeaturesSurviveValidation(t *testing.T) {
 			if len(features.enabled) != 0 {
 				t.Fatalf("enabled features = %v, want none", extensionNames(features.enabled))
 			}
-			selection, err := resolveRuntimeImageSelection(paths, got.BuildOptions, got.Tool)
-			if err != nil {
-				t.Fatalf("resolveRuntimeImageSelection: %v", err)
-			}
+			selection := sessionImageSelection(resolveTestSession(t, paths, got.BuildOptions, model.Profile{Name: got.Tool}))
 			if selection.Features == nil || len(selection.Features) != 0 {
 				t.Fatalf("selection.Features = %#v, want explicit empty", selection.Features)
 			}
-			if arg := resolveFeaturesArg(got.BuildOptions); arg != "" {
-				t.Fatalf("resolveFeaturesArg = %q, want empty", arg)
+			if requested := requestedFeatures(got.BuildOptions); requested != "" {
+				t.Fatalf("requestedFeatures = %q, want empty", requested)
 			}
 		})
 	}

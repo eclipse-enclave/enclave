@@ -25,12 +25,12 @@ func TestGenerateFeatureInstallBlockScopesPerFeature(t *testing.T) {
 		{Name: "github-cli", Priority: 50, HasApt: false, HasScript: true, NeedsRoot: true},
 	})
 
-	// Ordered by (priority, name): devtools(40) < github-cli(50) < node-dev(70) < apt-sample(85).
+	// In the given order: the session has already sorted them.
 	order := []string{
-		"# feature: devtools (priority 40)",
-		"# feature: github-cli (priority 50)",
 		"# feature: node-dev (priority 70)",
 		"# feature: apt-sample (priority 85)",
+		"# feature: devtools (priority 40)",
+		"# feature: github-cli (priority 50)",
 	}
 	prev := -1
 	for _, marker := range order {
@@ -39,7 +39,7 @@ func TestGenerateFeatureInstallBlockScopesPerFeature(t *testing.T) {
 			t.Fatalf("missing feature marker %q in:\n%s", marker, block)
 		}
 		if idx < prev {
-			t.Fatalf("feature blocks out of priority order at %q in:\n%s", marker, block)
+			t.Fatalf("feature blocks out of order at %q in:\n%s", marker, block)
 		}
 		prev = idx
 	}

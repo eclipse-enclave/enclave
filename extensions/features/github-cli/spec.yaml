@@ -5,26 +5,48 @@
 #
 # SPDX-License-Identifier: MIT
 
-schemaVersion: "1"
+schemaVersion: "3"
 kind: mixin
-name: github-cli
 displayName: GitHub CLI
 description: GitHub CLI (gh)
-needsRoot: true
-priority: 50
-configDir: .config/gh
-authFiles: [hosts.yml, config.yml]
-credentials:
-  sources:
-    github-token: { env: [GH_TOKEN, GITHUB_TOKEN] }
-    github-enterprise-token: { env: [GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN] }
-network:
-  serviceDomains:
-    api.github.com: github-token
-    "*.github.com": github-token
-    "*.githubusercontent.com": github-token
-    ghe.com: github-enterprise-token
-    "*.ghe.com": github-enterprise-token
-  serviceAuth:
-    github-token: { headerName: authorization, valueFormat: "Bearer %s" }
-    github-enterprise-token: { headerName: authorization, valueFormat: "Bearer %s" }
+provides: [gh]
+
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: github-cli
+      needsRoot: true
+      priority: 50
+      configDir: .config/gh
+      authFiles: [hosts.yml, config.yml]
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: github-token
+      phase: runtime
+      apiKey:
+        name: GH_TOKEN
+        proxyManaged: true
+        inject:
+          - { domain: api.github.com, header: authorization, format: "Bearer %s" }
+          - { domain: "*.github.com", header: authorization, format: "Bearer %s" }
+          - { domain: "*.githubusercontent.com", header: authorization, format: "Bearer %s" }
+  - type: org.eclipse.enclave/credential-binding@1
+    config: { service: github-token, env: [GH_TOKEN, GITHUB_TOKEN] }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: github-enterprise-token
+      phase: runtime
+      apiKey:
+        name: GH_ENTERPRISE_TOKEN
+        proxyManaged: true
+        inject:
+          - { domain: ghe.com, header: authorization, format: "Bearer %s" }
+          - { domain: "*.ghe.com", header: authorization, format: "Bearer %s" }
+  - type: org.eclipse.enclave/credential-binding@1
+    config: { service: github-enterprise-token, env: [GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN] }
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [api.github.com, "*.github.com", "*.githubusercontent.com", ghe.com, "*.ghe.com"]

@@ -54,11 +54,12 @@ func validateAndNormalizeProfile(profile *model.Profile) error {
 	}
 	profile.Secrets = normalizedSecrets
 
-	secretIDs := map[string]struct{}{}
-	for id := range profile.Secrets {
-		secretIDs[id] = struct{}{}
+	declared := func(id string) bool {
+		_, ok := profile.Secrets[id]
+		// A required feature may declare it. ResolveSession checks that.
+		return ok || len(profile.Requires) != 0
 	}
-	if err := validateAndNormalizeProviderCredentialSecrets(profile.Providers, secretIDs); err != nil {
+	if err := validateAndNormalizeProviderCredentialSecrets(profile.Providers, declared); err != nil {
 		return err
 	}
 	if err := validateProfileQEMUMemory(profile); err != nil {

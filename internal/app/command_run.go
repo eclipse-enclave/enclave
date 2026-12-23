@@ -105,7 +105,19 @@ func runExecutionCommand(input *CommandInput) int {
 		}
 	}
 
-	resolvedBuildConfig, code := ensureRuntimeImage(input, opts, buildCfg, host, profile)
+	selection, provenance := sessionFeaturesAndProvenance(input, opts, profile)
+	// exec enters a container whose features are settled. For a new session,
+	// this comes before the image build, which can take minutes.
+	var session config.Session
+	if isRunAction(input.Action) {
+		session, err = selection.resolveSession(input.Ctx.Paths, profile)
+		if err != nil {
+			logx.Errorf("%v", err)
+			return 1
+		}
+	}
+
+	resolvedBuildConfig, code := ensureRuntimeImage(input, opts, buildCfg, host, session)
 	if code != 0 {
 		return code
 	}
@@ -117,7 +129,6 @@ func runExecutionCommand(input *CommandInput) int {
 	if resolvedBuildConfig.Devcontainer != nil {
 		devcontainerConfig = &resolvedBuildConfig.Devcontainer.RuntimeConfig
 	}
-	features, provenance := sessionFeaturesAndProvenance(input, opts, profile)
 	runner := runtime.New(model.RuntimeConfig{
 		Paths:                 input.Ctx.Paths,
 		Host:                  host,
@@ -133,7 +144,7 @@ func runExecutionCommand(input *CommandInput) int {
 		ValidatedReadonlyDirs: validatedReadonlyDirs,
 		CLIPassEnv:            cliPassEnvKeys(input.CLIOptions),
 		YoloEnabled:           yoloEnabled,
-		Features:              features.enabled,
+		Features:              session.Features,
 		Provenance:            provenance,
 		UserCommandMount:      input.UserCommandMount,
 	})
@@ -318,7 +329,7 @@ func runErrorExitCode(err error) int {
 	return 1
 }
 
-func ensureRuntimeImage(input *CommandInput, opts model.Options, buildCfg *buildConfig, host model.Host, profile model.Profile) (buildConfig, int) {
+func ensureRuntimeImage(input *CommandInput, opts model.Options, buildCfg *buildConfig, host model.Host, session config.Session) (buildConfig, int) {
 	if !isRunAction(input.Action) {
 		return buildConfig{}, 0
 	}
@@ -329,7 +340,7 @@ func ensureRuntimeImage(input *CommandInput, opts model.Options, buildCfg *build
 	resolved := *buildCfg
 	resolved.HashSuffix = appendEffectiveBuildIdentityHashSuffix(resolved.HashSuffix, host, opts.BuildOptions)
 	if isQEMUBackend(opts) {
-		return ensureQEMUBundle(input, opts, resolved, host, profile)
+		return ensureQEMUBundle(input, opts, resolved, host, session)
 	}
 	logx.Infof("Using image: %s", opts.ImageName)
 	if opts.ForceRebuild {
@@ -348,22 +359,22 @@ func ensureRuntimeImage(input *CommandInput, opts model.Options, buildCfg *build
 	// cache. Automatic interval-based refresh still applies to normal runs.
 	// One memoized probe serves both this resolve and the in-lock recheck.
 	probe := memoizeToolFingerprintProbe(probeToolUpdateFingerprint)
-	buildPlan, err := resolveRuntimeImageBuildPlan(input.Ctx.Paths, resolved, opts.BuildOptions, opts.Tool, host.Home, opts.ForceRebuild, time.Now().UTC(), probe)
+	buildPlan, err := resolveRuntimeImageBuildPlan(input.Ctx.Paths, resolved, opts.BuildOptions, session, host.Home, opts.ForceRebuild, time.Now().UTC(), probe)
 	if err != nil {
 		logx.Errorf("%v", err)
 		return buildConfig{}, 1
 	}
 	if opts.ForceRebuild || buildPlan.NeedsRebuild() {
-		if code := buildOrReuseRuntimeImage(input, opts, host, resolved, probe); code != 0 {
+		if code := buildOrReuseRuntimeImage(input, opts, host, resolved, session, probe); code != 0 {
 			return buildConfig{}, code
 		}
 	}
 	return resolved, 0
 }
 
-func buildOrReuseRuntimeImage(input *CommandInput, opts model.Options, host model.Host, resolved buildConfig, probe toolFingerprintProbe) int {
+func buildOrReuseRuntimeImage(input *CommandInput, opts model.Options, host model.Host, resolved buildConfig, session config.Session, probe toolFingerprintProbe) int {
 	resolveBuildPlan := func() (runtimeImageBuildPlan, error) {
-		return resolveRuntimeImageBuildPlan(input.Ctx.Paths, resolved, opts.BuildOptions, opts.Tool, host.Home, opts.ForceRebuild, time.Now().UTC(), probe)
+		return resolveRuntimeImageBuildPlan(input.Ctx.Paths, resolved, opts.BuildOptions, session, host.Home, opts.ForceRebuild, time.Now().UTC(), probe)
 	}
 	executeBuildPlan := func(buildPlan runtimeImageBuildPlan) error {
 		reused := false
@@ -384,7 +395,7 @@ func buildOrReuseRuntimeImage(input *CommandInput, opts model.Options, host mode
 				logx.Infof("Agent update interval elapsed, rebuilding automatically.")
 			}
 		}
-		return buildImage(context.Background(), input.Ctx.Paths, host, buildPlan.CombinedHash, resolved, opts.BuildOptions, opts.Tool, buildPlan.AgentUpdates)
+		return buildImage(context.Background(), input.Ctx.Paths, host, buildPlan.CombinedHash, resolved, opts.BuildOptions, session, buildPlan.AgentUpdates)
 	}
 	if err := coordinateRuntimeImageBuild(host.Home, resolved.ImageName, opts.ForceRebuild, resolveBuildPlan, executeBuildPlan); err != nil {
 		logx.Errorf("%v", err)

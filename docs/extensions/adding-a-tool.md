@@ -86,9 +86,10 @@ Set the fields the tool needs; see
 
 ## 3. Declare credentials and providers
 
-Declare `credentials.sources`, `network.serviceDomains` and
-`network.serviceAuth`, and `providers[]`; see
-[Credentials and providers](credentials.md). Mark OAuth and session tokens
+Declare the credentials and `providers[]`; see
+[Credentials and providers](credentials.md). In a v1 spec, credentials are
+`credentials.sources`, `network.serviceDomains` and `network.serviceAuth`, in a
+v3 spec `credential@1` and `credential-binding@1`. Mark OAuth and session tokens
 with `apiKey: false`.
 
 ## 4. Optional: ports and caches

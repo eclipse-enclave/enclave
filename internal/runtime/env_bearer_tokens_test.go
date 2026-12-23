@@ -20,15 +20,23 @@ import (
 
 func bearerTokenRuntime(t *testing.T, tool string) *Runtime {
 	t.Helper()
-	paths := model.Paths{ToolsDir: filepath.Join("..", "..", "extensions", "tools")}
+	extensions := filepath.Join("..", "..", "extensions")
+	paths := model.Paths{ToolsDir: filepath.Join(extensions, "tools"), FeaturesDir: filepath.Join(extensions, "features")}
 	profile, err := config.LoadProfile(paths, tool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, env := range profile.DeclaredSecretEnvVars() {
+	// The features the tool requires are part of each of its sessions.
+	session, err := config.ResolveSession(paths, profile, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, env := range model.SecretEnvVars(session.ToolSecrets()) {
 		t.Setenv(env, "")
 	}
-	return runtimeWithProfile(t, profile)
+	r := runtimeWithProfile(t, profile)
+	r.features = session.Features
+	return r
 }
 
 func TestEnvBearerTokensUseGatewayPlaceholdersAcrossSessions(t *testing.T) {

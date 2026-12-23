@@ -255,7 +255,15 @@ func ResolveMemoryScope(scope string) string {
 }
 
 type Profile struct {
-	Name                string                  `json:"name"`
+	Name string `json:"name"`
+	// Provides, Requires, Integrates and Conflicts are the kit references of a
+	// v3 descriptor. Each session resolves them: a required feature joins it
+	// whatever the user's feature selection is, and the others only refuse
+	// combinations.
+	Provides            []string                `json:"provides,omitempty"`
+	Requires            []string                `json:"requires,omitempty"`
+	Integrates          []string                `json:"integrates,omitempty"`
+	Conflicts           []string                `json:"conflicts,omitempty"`
 	Command             string                  `json:"command"`
 	ContinueArgs        []string                `json:"continue_args,omitempty"`
 	ResumeArgs          []string                `json:"resume_args,omitempty"`
@@ -467,13 +475,22 @@ type Extension struct {
 	// InstallCommandUsers is the user field of each commands.install entry, in
 	// order. Its presence marks a mixin as using declarative install steps; a
 	// root entry forces the root build phase.
-	InstallCommandUsers []string                `json:"install_command_users,omitempty"`
-	DefaultEnabled      bool                    `json:"default_enabled,omitempty"`
-	DefaultIncluded     bool                    `json:"default_included,omitempty"`
-	Priority            int                     `json:"priority,omitempty"`
-	ConfigDir           string                  `json:"config_dir,omitempty"`
-	AuthFiles           []string                `json:"auth_files,omitempty"`
-	Secrets             map[string]SecretConfig `json:"secrets,omitempty"`
+	InstallCommandUsers []string `json:"install_command_users,omitempty"`
+	DefaultEnabled      bool     `json:"default_enabled,omitempty"`
+	// Provides, Requires, Integrates and Conflicts are kit references, as in
+	// Profile.
+	Provides   []string `json:"provides,omitempty"`
+	Requires   []string `json:"requires,omitempty"`
+	Integrates []string `json:"integrates,omitempty"`
+	Conflicts  []string `json:"conflicts,omitempty"`
+	// RequiredOnly marks a feature that users cannot select (selectable: false
+	// in its spec). It only joins sessions in which something requires it.
+	RequiredOnly    bool                    `json:"required_only,omitempty"`
+	DefaultIncluded bool                    `json:"default_included,omitempty"`
+	Priority        int                     `json:"priority,omitempty"`
+	ConfigDir       string                  `json:"config_dir,omitempty"`
+	AuthFiles       []string                `json:"auth_files,omitempty"`
+	Secrets         map[string]SecretConfig `json:"secrets,omitempty"`
 	// AllowedDomains/DeniedDomains/EnvVariables/ProxyManaged mirror the
 	// same-named Profile fields for mixins: populated from a mixin spec.yaml's
 	// network/environment blocks and consumed by the session runtime (env

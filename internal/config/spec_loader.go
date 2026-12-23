@@ -35,7 +35,7 @@ func LoadSpec(paths model.Paths, name string, kind string) (specDocument, error)
 	}
 
 	if doc.Kind != kind {
-		return specDocument{}, fmt.Errorf("%s kind must be %q", specPath, kind)
+		return specDocument{}, fmt.Errorf("%s kind must be %q", specPath, authoredKind(doc.SchemaVersion, kind))
 	}
 	if doc.Name != name {
 		return specDocument{}, fmt.Errorf("%s name must be %q", specPath, name)
@@ -52,6 +52,9 @@ func LoadSpec(paths model.Paths, name string, kind string) (specDocument, error)
 	if err := validateProxyManaged(doc, specPath); err != nil {
 		return specDocument{}, err
 	}
+	if err := validateSelectable(doc, specPath); err != nil {
+		return specDocument{}, err
+	}
 	if err := validateEntrypointArgv(doc, specPath); err != nil {
 		return specDocument{}, err
 	}
@@ -61,6 +64,21 @@ func LoadSpec(paths model.Paths, name string, kind string) (specDocument, error)
 	warnUnknownFilesEntries(filepath.Join(filepath.Dir(specPath), "files"), name, specWarn)
 
 	return doc, nil
+}
+
+// validateSelectable refuses selectable: false where the feature could then
+// never take part in a session, or would have to while nobody requires it.
+func validateSelectable(doc specDocument, specPath string) error {
+	if doc.Selectable == nil || *doc.Selectable {
+		return nil
+	}
+	if len(doc.Provides) == 0 {
+		return fmt.Errorf("%s: selectable: false needs provides, otherwise nothing can add the feature", specPath)
+	}
+	if doc.DefaultEnabled != nil && *doc.DefaultEnabled {
+		return fmt.Errorf("%s: selectable: false cannot be combined with defaultEnabled: true", specPath)
+	}
+	return nil
 }
 
 // warnUnknownFilesEntries warns for any entry directly under an extension's
@@ -138,12 +156,25 @@ func parseUntrustedSpecDocument(specPath string) (specDocument, error) {
 }
 
 func decodeSpecDocument(data []byte, specPath string) (specDocument, error) {
+	// The two formats have different strict grammars, so the version is read
+	// leniently first and decides which one judges the rest.
+	var header struct {
+		SchemaVersion string `json:"schemaVersion"`
+	}
+	if err := yaml.Unmarshal(data, &header); err != nil {
+		return specDocument{}, fmt.Errorf("parse %s: %w", specPath, err)
+	}
+	switch header.SchemaVersion {
+	case SpecSchemaVersionV3:
+		return decodeV3Spec(data, specPath)
+	case SpecSchemaVersion:
+	default:
+		return specDocument{}, fmt.Errorf("%s schemaVersion must be %q or %q (got %q)",
+			specPath, SpecSchemaVersion, SpecSchemaVersionV3, header.SchemaVersion)
+	}
 	var doc specDocument
 	if err := yaml.UnmarshalStrict(data, &doc); err != nil {
 		return specDocument{}, fmt.Errorf("parse %s: %w", specPath, err)
-	}
-	if doc.SchemaVersion != SpecSchemaVersion {
-		return specDocument{}, fmt.Errorf("%s schemaVersion must be %q (got %q)", specPath, SpecSchemaVersion, doc.SchemaVersion)
 	}
 	return doc, nil
 }

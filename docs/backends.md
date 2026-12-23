@@ -112,7 +112,7 @@ Host AppArmor profiles can affect binaries inside rootless containers; see
 | Aspect | Behavior |
 |--------|----------|
 | Network | Implies `--allow-all-network` and `--disable-gateway` and prints a notice that network isolation is unavailable. `--allow-domain` and `allow_domains` from config are rejected |
-| Features | Implies `--slim`. `--features` is rejected; features selected in config, including unknown names, are dropped with a notice |
+| Features | Implies `--slim`. `--features` is rejected; features selected in config, including unknown names, are dropped with a notice. A required feature that has to be in the image stops the session; see [References between extensions](extensions/spec-reference.md#references-between-extensions) |
 | Not supported yet | Detached sessions, `exec`, `attach`, restricted egress, HTTP secret release, devcontainers, non-default feature stacks |
 | Listing | QEMU sessions are not listed by `enclave ps` |
 | Host ports | A host port of `0` (`-p 0:3000`) is rejected |

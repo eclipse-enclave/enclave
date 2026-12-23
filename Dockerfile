@@ -211,7 +211,7 @@ USER root
 
 # BEGIN ENCLAVE_FEATURE_INSTALLS
 # NOTE: This block is replaced at build time by app/dockerfile_gen.go with one
-# source-copy + install block per selected feature (priority ordered), so adding
+# source-copy + install block per session feature (required ones first), so adding
 # or changing one feature does not re-run the others' copies, apt installs, or
 # scripts. The aggregated fallback below supports direct "docker build ." for
 # developer testing but without per-feature layer caching.

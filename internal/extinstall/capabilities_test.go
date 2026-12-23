@@ -828,6 +828,7 @@ func TestCapabilitiesFieldsParticipateInRenderAndDiff(t *testing.T) {
 			"and TestDiffCapabilitiesReportsNewlyEnabledYolo",
 		"Spec.YoloEnabled":     "see Spec.YoloFlag",
 		"Spec.DefaultEnabled":  "the spec's opt-in flag, not a capability; covered by TestAddOptInFeaturePrintsEnableHint",
+		"Spec.Selectable":      "how a feature joins sessions, not a capability; covered by TestAddRequiredOnlyFeaturePrintsNoEnableHint",
 		"Spec.DefaultIncluded": "a profile-composition default, not a capability",
 		"Spec.RuntimeFields": "the document's shape, not a capability: every field it names has its own row; " +
 			"covered by TestAddCommandsOnlyFeatureWarns",

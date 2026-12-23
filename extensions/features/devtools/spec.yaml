@@ -5,22 +5,26 @@
 #
 # SPDX-License-Identifier: MIT
 
-schemaVersion: "1"
+schemaVersion: "3"
 kind: mixin
-name: devtools
 displayName: Development Tools
 description: Core development tools (vim, htop, ripgrep, etc.)
-priority: 40
-failOnInstallError: true
-aptPackages:
-  - vim
-  - nano
-  - htop
-  - tree
-  - shellcheck
-  - ripgrep
-  - fd-find
-  - netcat-openbsd
-  - dnsutils
-  - iputils-ping
-  - xxd
+
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: devtools
+      priority: 40
+      failOnInstallError: true
+      aptPackages:
+        - vim
+        - nano
+        - htop
+        - tree
+        - shellcheck
+        - ripgrep
+        - fd-find
+        - netcat-openbsd
+        - dnsutils
+        - iputils-ping
+        - xxd

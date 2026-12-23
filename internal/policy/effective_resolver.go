@@ -30,8 +30,8 @@ type ResolveInput struct {
 	ProjectHash string
 	Tool        string
 	// Session supplies the session's spec, feature, and ad-hoc domains. Leave
-	// nil to load only the tool's spec, as for a running gateway whose session
-	// options are unknown.
+	// nil to load only the tool's spec and the features it requires, as for a
+	// running gateway whose session options are unknown.
 	Session *SessionNetworkInputs
 }
 
@@ -127,8 +127,8 @@ func loadPolicies(home string, projectHash string) (globalPolicy network.Policy,
 	return globalPolicy, projectPolicy, nil
 }
 
-// loadSpecSession returns session inputs carrying only the tool's spec. A
-// tool without a spec has no inline domains and is not an error; a malformed
+// loadSpecSession returns session inputs carrying only the tool's spec and the
+// features it requires, which are part of every session. A tool without a spec has no inline domains and is not an error; a malformed
 // spec is surfaced so live resolution fails as session startup would.
 func (r EffectiveResolver) loadSpecSession(tool string) (SessionNetworkInputs, error) {
 	profile, err := config.LoadProfile(r.paths, tool)
@@ -138,5 +138,9 @@ func (r EffectiveResolver) loadSpecSession(tool string) (SessionNetworkInputs, e
 		}
 		return SessionNetworkInputs{}, fmt.Errorf("load spec domains for %q: %w", tool, err)
 	}
-	return SessionNetworkInputs{Profile: profile}, nil
+	required, err := config.RequiredFeatures(r.paths, profile)
+	if err != nil {
+		return SessionNetworkInputs{}, err
+	}
+	return SessionNetworkInputs{Profile: profile, Features: required}, nil
 }

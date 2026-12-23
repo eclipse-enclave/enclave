@@ -18,9 +18,17 @@ const (
 	KindCommand      = model.ExtensionKindCommand
 	SpecFilename     = "spec.yaml"
 	SpecFilenameJSON = "spec.json"
-	// SpecSchemaVersion is the only schemaVersion this loader accepts. Bump it
-	// (and branch on doc.SchemaVersion) when the on-disk schema evolves.
+	// SpecSchemaVersion is Enclave's own format: every field at the document
+	// root.
 	SpecSchemaVersion = "1"
+	// SpecSchemaVersionV3 is a sandbox kit spec v3 descriptor. Its Enclave
+	// fields sit in the config of one EnclaveRuntimeCapability entry and are
+	// the v1 body, except for what has a capability of its own. Both versions
+	// decode to the same specDocument.
+	SpecSchemaVersionV3 = "3"
+	// EnclaveRuntimeCapability is the custom capability type that carries the
+	// Enclave fields of a v3 descriptor.
+	EnclaveRuntimeCapability = "org.eclipse.enclave/runtime@1"
 )
 
 // specDocument is the full on-disk schema for an enclave extension.
@@ -32,6 +40,13 @@ type specDocument struct {
 	Name          string `json:"name"`
 	DisplayName   string `json:"displayName,omitempty"`
 	Description   string `json:"description,omitempty"`
+
+	// The kit references of a v3 descriptor. They are stated at its root, so neither a v1 document nor the runtime
+	// capability config can set them.
+	Provides   []string `json:"-"`
+	Requires   []string `json:"-"`
+	Integrates []string `json:"-"`
+	Conflicts  []string `json:"-"`
 
 	Sandbox   *specSandbox   `json:"sandbox,omitempty"`
 	PostStart *specPostStart `json:"postStart,omitempty"`
@@ -53,6 +68,7 @@ type specDocument struct {
 	NeedsRoot          bool     `json:"needsRoot,omitempty"`
 	FailOnInstallError *bool    `json:"failOnInstallError,omitempty"`
 	DefaultEnabled     *bool    `json:"defaultEnabled,omitempty"`  // mixin-only
+	Selectable         *bool    `json:"selectable,omitempty"`      // mixin-only
 	DefaultIncluded    *bool    `json:"defaultIncluded,omitempty"` // tool-only
 
 	// mixin enclave-native auth (features that carry credentials, e.g. github-cli)

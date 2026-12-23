@@ -1,0 +1,34 @@
+# Copyright (C) 2026 EclipseSource GmbH and others.
+#
+# This program and the accompanying materials are made available under the
+# terms of the MIT License, which is available in the project root.
+#
+# SPDX-License-Identifier: MIT
+
+schemaVersion: "3"
+kind: mixin
+displayName: Anthropic API
+description: Anthropic API key and the hosts it is released to
+provides: [anthropic]
+
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: anthropic-api
+      # Joins the sessions of the tools that require it, and only those.
+      selectable: false
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: anthropic-api-key
+      phase: runtime
+      apiKey:
+        name: ANTHROPIC_API_KEY
+        proxyManaged: true
+        inject:
+          - { domain: api.anthropic.com, header: x-api-key }
+          - { domain: "*.anthropic.com", header: x-api-key }
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [api.anthropic.com, "*.anthropic.com"]

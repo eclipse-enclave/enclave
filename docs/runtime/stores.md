@@ -56,7 +56,7 @@ config-source overlays and stays out of host config passthrough:
 | Codex | Memory index database; `state_*.sqlite*` and `thread_history_*.sqlite*` (rebuildable from `sessions/`, pinned to skip rebuilding on each overlaid run) |
 | Copilot | `config.json`, session state and store, command history, permissions, MCP OAuth config and secrets, installed plugins and plugin data |
 | OpenCode | Session database and runtime data; its XDG state directory is redirected into the store as `xdg-state/`, so TUI state survives |
-| Theia, Theia Next | Extension data and storage, workspace data, custom AI prompts, AI chat history, model snapshots, backend settings, recent workspaces; host config passthrough (`deployedPlugins/`, `skills/`) activates the overlay |
+| Theia, Theia Next | Extension data and storage, workspace data, custom AI prompts, AI chat history, model snapshots, backend settings, recent workspaces, AI OAuth credentials; host config passthrough (`deployedPlugins/`, `skills/`) activates the overlay |
 
 ### Config-source overlay
 
@@ -224,6 +224,32 @@ Source:
 `syncSharedAuthStores`,
 [`runtime-assets/auth-reconcile.sh`](../../runtime-assets/auth-reconcile.sh),
 [`entrypoint.sh`](../../entrypoint.sh)
+
+### Shared auth directories
+
+`sandbox.sharedAuthDirs` names config-relative directories that are
+bind-mounted from `<identity>/<dir>` in the shared auth store over the same
+path in the config directory, so credentials a tool writes there reach every
+project. Unlike `authFiles`, the tool sees a real directory, not a symlink,
+which suits tools that reject symlinked credentials or replace files with an
+atomic rename. Enclave creates the directories owner-only (`0700`) and needs
+no post-exit sync.
+
+- Mounted only when the shared auth store would be: a persistent session in
+  the `shared` auth scope. It does not need `authFiles`.
+- Otherwise the directory stays in the config store; list it in `statePaths`
+  as well so it survives overlays.
+- Turning it on migrates nothing: an earlier login in the config store is
+  hidden by the mount, so sign in once more.
+- `--reset-auth` does not clear them; sign out in the tool or remove the
+  directory from the store.
+- Concurrent sessions in different projects share the files, so the tool must
+  coordinate token refreshes itself, as Claude does in the shared store.
+- Theia and Theia Next declare `oauth-credentials`, which holds ChatGPT and
+  MCP sign-ins.
+
+Source:
+[`internal/runtime/shared_auth_dirs.go`](../../internal/runtime/shared_auth_dirs.go)
 
 ## Feature auth store
 

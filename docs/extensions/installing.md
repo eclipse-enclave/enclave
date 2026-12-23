@@ -105,13 +105,14 @@ code yourself.
 | Install steps running as root | `commands.install` entries without `user` (default root, independent of `needsRoot`) |
 | Runs an update probe in a container on each automatic update check | `check-update.sh` |
 | Widens the network allowlist or denies domains | `network.allowedDomains`, `network.deniedDomains` |
-| Publishes a container port on the host | `ports` |
+| Publishes a container port on the host | `ports`, `sandbox.callbackPorts` |
 | Declares per-project cache mounts in the container home | `caches` |
 | Declares credentials and where they are released as HTTP headers | `credentials`, `network.serviceAuth` |
 | Turns on the approval-bypass flag (active by default once declared) | `sandbox.yoloFlag` |
 | Appends its own argv for continue, resume, or no-memory (can carry the same flag) | `sandbox.continueArgs`, `resumeArgs`, `noMemoryArgs` |
 | Keeps a writable agent-memory directory between sessions, and at what scope | `sandbox.memoryDir`, `memoryScope` |
 | Pins store paths the config overlay may not replace | `sandbox.statePaths` |
+| Shares config directories across projects through the shared auth store | `sandbox.sharedAuthDirs` |
 | Launches an IDE on your host after start | `postStart.openIDE` |
 | Ships skills | `skills/` |
 | Host config or credential passthrough | `sandbox.passthroughPaths`, `hostConfigDir`, `hostCredentialsFile`, `hostOauthJson` |

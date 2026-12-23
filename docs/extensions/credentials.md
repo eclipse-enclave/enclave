@@ -213,7 +213,9 @@ exists, Enclave forwards it to the container's loopback interface.
 | `requireMappingWhenNoCredentials` | `true` | With no session and no env credential, fail startup unless the port is mapped exactly and free on the host. A skipped automatic mapping does not fail startup |
 
 User-facing behavior per tool is in
-[Authentication](../auth.md#oauth-callback-ports).
+[Authentication](../auth.md#oauth-callback-ports). For a tool whose login
+Enclave cannot detect, declare
+[`sandbox.callbackPorts`](spec-reference.md#callback-ports) instead.
 
 ### Shared credential storage (`securestorageDirEnv`)
 
@@ -221,6 +223,11 @@ In the `shared` auth scope, Enclave points this env var at the shared auth
 store mount, so the tool writes its credentials there. Claude uses
 `CLAUDE_SECURESTORAGE_CONFIG_DIR` so concurrent sessions coordinate token
 refresh ([Authentication](../auth.md#claude-and-concurrent-sessions)).
+
+A tool that rejects symlinked credentials, or replaces them with an atomic
+rename, can declare
+[`sandbox.sharedAuthDirs`](../runtime/stores.md#shared-auth-directories)
+instead of `authFiles`.
 
 ## Auth hooks (Go)
 

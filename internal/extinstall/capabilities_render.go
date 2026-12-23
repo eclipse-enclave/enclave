@@ -117,6 +117,7 @@ func (c capabilities) render(w io.Writer, style Style, source string) {
 	// keeps between sessions rather than anything it runs.
 	row("agent memory", describeMemory(c.Spec))
 	row("preserved state", strings.Join(c.Spec.StatePaths, ", "))
+	row("shared auth dirs", strings.Join(c.Spec.SharedAuthDirs, ", "))
 	row("passthrough paths", strings.Join(c.Spec.HostExposure.PassthroughPaths, ", "))
 	row("host config dir", c.Spec.HostExposure.HostConfigDir)
 	row("host credentials file", c.Spec.HostExposure.HostCredentialsFile)

@@ -63,6 +63,7 @@ func diffCapabilities(before capabilities, after capabilities) []string {
 		mapDescribe(after.Spec.Providers, describeProvider))...)
 	changes = append(changes, diffScalar("agent memory", describeMemory(before.Spec), describeMemory(after.Spec))...)
 	changes = append(changes, diffList("preserved state path", before.Spec.StatePaths, after.Spec.StatePaths)...)
+	changes = append(changes, diffList("shared auth dir", before.Spec.SharedAuthDirs, after.Spec.SharedAuthDirs)...)
 	beforeHosts, afterHosts := before.Spec.HostExposure, after.Spec.HostExposure
 	changes = append(changes, diffList("passthrough path", beforeHosts.PassthroughPaths, afterHosts.PassthroughPaths)...)
 	changes = append(changes, diffScalar("host config dir", beforeHosts.HostConfigDir, afterHosts.HostConfigDir)...)

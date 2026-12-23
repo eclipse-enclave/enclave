@@ -103,6 +103,7 @@ A `kind: command` spec accepts only `schemaVersion`, `kind`, `name`,
 | `memoryScope` | Requires `memoryDir`. `project` (default) shares memory per project and tool; `session` (also requires `configDir`) pairs it with each config store for writer isolation and cleanup |
 | `noMemoryArgs` | Argv inserted before user arguments for `--no-memory` and `--ephemeral`; use the tool's native controls. Trimmed, blanks dropped, as for `continueArgs` |
 | `statePaths` | Requires `configDir`. Config-relative runtime state (include database sidecars) preserved across overlays and excluded from passthrough. Trailing `/` matches a tree; globs match paths or basenames; absolute paths, traversal, and selection directives are rejected |
+| `sharedAuthDirs` | Requires `configDir`. Config-relative directories mounted from the shared auth store, so credentials the tool writes there reach its sessions in every project ([lifecycle](../runtime/stores.md#shared-auth-directories)). Excluded from passthrough; globs, nesting, traversal, and selection directives are rejected |
 | `settingsFile` | Aggregated template name under `/usr/local/share/enclave/templates/`; see [Templates](#templates) |
 | `settingsTarget` | Template target path below `configDir` |
 | `yoloFlag` | Flag that skips the tool's approval prompts |
@@ -110,6 +111,7 @@ A `kind: command` spec accepts only `schemaVersion`, `kind`, `name`,
 | `continueArgs` | Args appended for `enclave continue`; see [Session continuation](#session-continuation) |
 | `resumeArgs` | Args appended for `enclave resume` |
 | `passthroughPaths` | Narrow, reviewed allow-list for `host_config=passthrough`; see [Host config passthrough](#host-config-passthrough) |
+| `callbackPorts` | Loopback callback ports published for every session that starts the tool; see [Callback ports](#callback-ports) |
 | `qemuMinMemoryMiB` | Minimum memory for generated QEMU microVM bundles; see [QEMU](#qemu) |
 | `qemuStoreCacheMmap` | Mount the config store with 9p `cache=mmap` |
 | `hostConfigDir`, `hostCredentialsFile`, `hostOauthJson` | Host-side locations used by `enclave auth import/export` |
@@ -151,6 +153,43 @@ extension's `skills/` (built-in, then user-global), enabled features'
 `skills/`, host passthrough, then the user's skill directories. Built-in skills
 stay per tool so they can carry harness-specific metadata. Paths, full order,
 and validation: [Managed skills](../tool-config.md#managed-skills).
+
+### Callback ports
+
+For tools that listen for a browser redirect, such as an OAuth callback, on
+`127.0.0.1` inside the container. Each entry is published as `127.0.0.1:P:P`
+and forwarded to the container's loopback interface for every session that
+starts the tool (not `shell` or admin sessions), whatever the tool's login
+state. Theia declares its ChatGPT and MCP sign-in ports this way:
+
+```yaml
+sandbox:
+  callbackPorts:
+    - port: 1455
+      label: ChatGPT sign-in
+    - port: 28932
+      label: MCP sign-in
+      onConflict: nextFree
+      portEnv: THEIA_MCP_OAUTH_CALLBACK_PORT
+```
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `port` | required | Callback port, 1 to 65535; host and container port are the same, because the port is part of the redirect URI |
+| `label` | tool name | Name used in start-up messages |
+| `onConflict` | `skip` | When the host port is taken: `skip` publishes nothing and warns; `nextFree` tries the next 64 ports and uses the first free one |
+| `portEnv` | none | Env var set to the chosen port in the session; required with `nextFree` so the tool listens on that port |
+
+- Use `skip` for ports fixed by a client registration, and `nextFree` only
+  when the tool reads its port from `portEnv`. A moved port changes the
+  redirect URI, which providers that registered the old one reject.
+- A user `-p P` mapping of the exact port is kept; a `-p` that maps the port
+  to another port counts as taken.
+- Unlike [`providers[].oauthPorts`](credentials.md#oauth-callback-ports-oauthports),
+  which follow the provider's detected session, callback ports are always
+  published, so use them when Enclave cannot see the tool's login.
+- With a gateway the binding and redirect are in the gateway, as for other
+  published ports.
 
 ### Session continuation
 
@@ -274,7 +313,7 @@ At start, Enclave publishes each `publish: true` port and prints the resolved
 | Who wins | User `-p` mappings and tool-declared ports win over feature ports for the same container port. Feature ports are published only for sessions that enable the feature. |
 | Host binding | `127.0.0.1` on the host; another interface only with `-p ip:host:container` (for example `-p 0.0.0.0:3000:3000`). The service must listen on a non-loopback address in the container. |
 | Network isolation | With isolation the binding is on the gateway container (the tool shares its namespace), otherwise on the tool container. Both sit in a per-session bridge, so host access is the same either way, including for background sessions, and unrelated bridge containers cannot reach the address directly. Authenticating user-published services is the user's job. |
-| OAuth callbacks | `providers[].oauthPorts` is a separate mechanism and is unaffected. |
+| OAuth callbacks | `providers[].oauthPorts` and [`sandbox.callbackPorts`](#callback-ports) are separate mechanisms and are unaffected. |
 
 ## Project caches (`caches`)
 

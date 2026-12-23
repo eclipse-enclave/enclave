@@ -41,18 +41,22 @@ func HostConfigPassthroughDefaults(profile model.Profile) []string {
 
 // HostConfigPassthroughDeniedPaths lists the config-relative paths the host
 // config may never contribute: the tool's auth files, the non-configurable
-// backstop, and the tool's declared runtime state. State paths belong here
-// because they name what the container's own store owns. Passing the host's
-// copy in would overwrite live session state with a foreign one.
+// backstop, the tool's declared runtime state, and its shared auth dirs. State
+// paths belong here because they name what the container's own store owns.
+// Passing the host's copy in would overwrite live session state with a foreign
+// one. Shared auth dirs hold credentials, which the host config never supplies.
 func HostConfigPassthroughDeniedPaths(profile model.Profile) []string {
 	authFiles := profile.RuntimeAuthFiles()
-	denied := make([]string, 0, len(authFiles)+len(hostConfigPassthroughBackstop)+len(profile.StatePaths)+1)
+	denied := make([]string, 0, len(authFiles)+len(hostConfigPassthroughBackstop)+len(profile.StatePaths)+len(profile.SharedAuthDirs)+1)
 	denied = append(denied, authFiles...)
 	if credentials := normalizeHostConfigPath(profile.HostCredentialsFile); credentials != "" {
 		denied = append(denied, credentials)
 	}
 	denied = append(denied, hostConfigPassthroughBackstop...)
 	denied = append(denied, profile.StatePaths...)
+	for _, dir := range profile.SharedAuthDirs {
+		denied = append(denied, dir+"/")
+	}
 	return normalizeHostConfigPathList(denied)
 }
 

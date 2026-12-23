@@ -130,6 +130,49 @@ declare hosts or keys for the following providers, so they need extra setup:
 - **Hugging Face** (experimental): allow `huggingface.co`, then set the key in
   Theia's settings or pass `HUGGINGFACE_API_KEY` with `--pass-env`.
 
+## Sign-in callbacks
+
+Theia's backend runs in the container, so an OAuth sign-in redirects the host
+browser to a listener on the container's `127.0.0.1`. Every session publishes
+these ports on the host's `127.0.0.1` and forwards them into the container, so
+sign-in needs neither `-p` nor pasting the redirect URL:
+
+| Sign-in | Callback | When the host port is taken |
+|---------|----------|-----------------------------|
+| ChatGPT | `localhost:1455` | Not published, with a warning; paste the redirect URL into Theia instead |
+| Remote MCP servers | `127.0.0.1:28932` | The next free port up to 28996, passed to Theia as `THEIA_MCP_OAUTH_CALLBACK_PORT` |
+
+- OpenAI's client registration fixes port 1455. A session holds it until it
+  stops, so a second Theia session falls back to pasting, and Codex, OpenCode,
+  or Pi start without the mapping and cannot complete a ChatGPT browser login.
+  `enclave ps` lists the sessions that publish ports.
+- A moved MCP port changes the redirect URI. Servers with a configured
+  `clientId`, and clients Theia registered for the old port, reject it; sign in
+  from the session that got 28932.
+- Shell sessions (`enclave shell`) do not start Theia and publish neither
+  port.
+
+Theia keeps these sign-ins in `~/.theia-ide/oauth-credentials/`. Enclave mounts
+that directory from the shared auth store (`sandbox.sharedAuthDirs`), so a
+sign-in survives restarts and carries over to sessions in every project. Your
+host Theia's sign-ins are never copied in; sign in once inside Enclave. With
+`--auth-scope project` the sign-in stays per project, and `--ephemeral` discards
+it. `--auth-name` selects a separate identity. Details:
+[Shared auth directories](../../../docs/runtime/stores.md#shared-auth-directories).
+
+The backend also fetches the MCP server's OAuth metadata, registers the client,
+and exchanges tokens from inside the container, so allow the MCP server's host
+and its authorization server's hosts. The authorization server is often on a
+different host; the `authorization_servers`, `token_endpoint`, and
+`registration_endpoint` entries of the server's metadata name them, and
+`enclave network log` shows blocked requests. The sign-in page itself opens in
+the host browser and needs no entry:
+
+```bash
+enclave --tool theia \
+  --allow-domain mcp.example.com --allow-domain auth.example.com
+```
+
 ## Skills
 
 Enclave composes [managed skills](../../../docs/tool-config.md#managed-skills),

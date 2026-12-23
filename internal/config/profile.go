@@ -73,10 +73,16 @@ func validateAndNormalizeProfile(profile *model.Profile) error {
 	if err := validateAndNormalizePorts(profile); err != nil {
 		return err
 	}
+	if err := validateAndNormalizeCallbackPorts(profile); err != nil {
+		return err
+	}
 	if err := validateAndNormalizeMemoryPolicy(profile); err != nil {
 		return err
 	}
 	if err := validateAndNormalizeStatePaths(profile); err != nil {
+		return err
+	}
+	if err := validateAndNormalizeSharedAuthDirs(profile); err != nil {
 		return err
 	}
 	profile.ContinueArgs = compactSpecArgs(profile.ContinueArgs)
@@ -149,6 +155,38 @@ func validateAndNormalizeStatePaths(profile *model.Profile) error {
 			return fmt.Errorf("state_paths[%d]: invalid glob: %w", i, err)
 		}
 		profile.StatePaths[i] = normalizeHostConfigPath(value)
+	}
+	return nil
+}
+
+// validateAndNormalizeSharedAuthDirs checks the config-relative directories
+// mounted from the shared auth store. Each one is a real mount target, so it
+// must be a concrete directory: no glob, no selection directive, and no entry
+// nested in another, which would stack two mounts of the same store.
+func validateAndNormalizeSharedAuthDirs(profile *model.Profile) error {
+	if len(profile.SharedAuthDirs) > 0 && profile.ConfigDir == "" {
+		return fmt.Errorf("shared_auth_dirs requires config_dir")
+	}
+	for i, raw := range profile.SharedAuthDirs {
+		value := strings.TrimSuffix(strings.TrimSpace(filepathToSlash(raw)), "/")
+		if strings.HasPrefix(value, "+") || strings.HasPrefix(value, "-") {
+			return fmt.Errorf("shared_auth_dirs[%d]: selection directives are not supported", i)
+		}
+		if strings.ContainsAny(value, "*?[") {
+			return fmt.Errorf("shared_auth_dirs[%d]: globs are not supported", i)
+		}
+		cleaned, err := cleanRelativeConfigPath(value)
+		if err != nil {
+			return fmt.Errorf("shared_auth_dirs[%d]: %w", i, err)
+		}
+		profile.SharedAuthDirs[i] = filepathToSlash(cleaned)
+	}
+	for i, a := range profile.SharedAuthDirs {
+		for _, b := range profile.SharedAuthDirs[i+1:] {
+			if a == b || strings.HasPrefix(a, b+"/") || strings.HasPrefix(b, a+"/") {
+				return fmt.Errorf("shared_auth_dirs: %q and %q overlap", a, b)
+			}
+		}
 	}
 	return nil
 }
@@ -235,6 +273,47 @@ func cleanRelativeConfigPath(path string) (string, error) {
 		return "", fmt.Errorf("path resolves to current directory: %q", path)
 	}
 	return cleaned, nil
+}
+
+// validateAndNormalizeCallbackPorts checks sandbox.callbackPorts and fills in
+// the default conflict mode and label.
+func validateAndNormalizeCallbackPorts(profile *model.Profile) error {
+	seen := map[int]bool{}
+	for i := range profile.CallbackPorts {
+		p := &profile.CallbackPorts[i]
+		if p.Port < 1 || p.Port > 65535 {
+			return fmt.Errorf("callback_ports[%d]: port %d out of range (1-65535)", i, p.Port)
+		}
+		if seen[p.Port] {
+			return fmt.Errorf("callback_ports[%d]: port %d declared twice", i, p.Port)
+		}
+		seen[p.Port] = true
+		p.PortEnv = strings.TrimSpace(p.PortEnv)
+		if p.PortEnv != "" {
+			if !isValidEnvKey(p.PortEnv) {
+				return fmt.Errorf("callback_ports[%d]: invalid portEnv %q", i, p.PortEnv)
+			}
+			if strings.HasPrefix(p.PortEnv, model.EnvPrefix) {
+				return fmt.Errorf("callback_ports[%d]: portEnv %q uses the reserved %s prefix", i, p.PortEnv, model.EnvPrefix)
+			}
+		}
+		switch p.OnConflict {
+		case "":
+			p.OnConflict = model.CallbackPortConflictSkip
+		case model.CallbackPortConflictSkip:
+		case model.CallbackPortConflictNextFree:
+			if p.PortEnv == "" {
+				return fmt.Errorf("callback_ports[%d]: onConflict %q requires portEnv, so the tool learns the chosen port", i, p.OnConflict)
+			}
+		default:
+			return fmt.Errorf("callback_ports[%d]: invalid onConflict %q (want %q or %q)",
+				i, p.OnConflict, model.CallbackPortConflictSkip, model.CallbackPortConflictNextFree)
+		}
+		if strings.TrimSpace(p.Label) == "" {
+			p.Label = profile.Name
+		}
+	}
+	return nil
 }
 
 // validateAndNormalizePorts checks declared port entries and fills in defaults

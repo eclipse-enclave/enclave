@@ -342,12 +342,15 @@ func buildCaches(doc specDocument) []model.CacheConfig {
 // runtime model.Profile used by the existing run path.
 func specToProfile(doc specDocument) model.Profile {
 	p := model.Profile{
-		Name:      doc.Name,
-		Requires:  doc.Requires,
-		Providers: buildProviders(doc),
-		Secrets:   buildSecrets(doc),
-		Ports:     buildPorts(doc),
-		Caches:    buildCaches(doc),
+		Name:       doc.Name,
+		Provides:   doc.Provides,
+		Requires:   doc.Requires,
+		Integrates: doc.Integrates,
+		Conflicts:  doc.Conflicts,
+		Providers:  buildProviders(doc),
+		Secrets:    buildSecrets(doc),
+		Ports:      buildPorts(doc),
+		Caches:     buildCaches(doc),
 	}
 	if doc.Network != nil {
 		p.AllowedDomains = doc.Network.AllowedDomains
@@ -410,6 +413,9 @@ func specToExtension(doc specDocument) (model.Extension, extensionManifestState)
 		ConfigDir:   doc.ConfigDir,
 		AuthFiles:   doc.AuthFiles,
 		Provides:    doc.Provides,
+		Requires:    doc.Requires,
+		Integrates:  doc.Integrates,
+		Conflicts:   doc.Conflicts,
 		Secrets:     buildSecrets(doc),
 		Ports:       buildPorts(doc),
 		Caches:      buildCaches(doc),

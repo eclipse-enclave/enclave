@@ -188,6 +188,22 @@ func (d *document) checkSupported() error {
 	return nil
 }
 
+// VersionedProvides returns the provides entries, with the descriptor's version
+// on those that state none.
+func (d *Descriptor) VersionedProvides() []string {
+	if d.Version == "" {
+		return d.Provides
+	}
+	provides := make([]string, 0, len(d.Provides))
+	for _, entry := range d.Provides {
+		if !strings.Contains(entry, "@") {
+			entry = strings.TrimSpace(entry) + "@" + d.Version
+		}
+		provides = append(provides, entry)
+	}
+	return provides
+}
+
 func (d *Descriptor) validateReferences() error {
 	for _, entry := range d.Provides {
 		if _, err := ParseProvide(entry); err != nil {
@@ -200,13 +216,13 @@ func (d *Descriptor) validateReferences() error {
 		}
 	}
 	for _, entry := range d.Integrates {
-		if _, err := parseConstrained("integrates", entry); err != nil {
+		if _, err := ParseIntegrate(entry); err != nil {
 			return err
 		}
 	}
 	for _, entry := range d.Conflicts {
-		if _, err := normalizeName(entry); err != nil {
-			return fmt.Errorf("conflicts entry %q: %w", entry, err)
+		if _, err := ParseConflict(entry); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -43,10 +43,17 @@ var providerFeatures = map[string]string{
 // with their features.
 var requireProviders = map[string][]string{
 	"claude":     {"anthropic-api"},
-	"theia":      {"anthropic-api", "openai-api", "gemini-api"},
-	"theia-next": {"anthropic-api", "openai-api", "gemini-api"},
-	"opencode":   {"anthropic-api", "openai-api", "gemini-api"},
-	"pi":         {"anthropic-api", "openai-api", "gemini-api"},
+	"theia":      {"anthropic-api", "gemini-api", "openai-api"},
+	"theia-next": {"anthropic-api", "gemini-api", "openai-api"},
+	"opencode":   {"anthropic-api", "gemini-api", "openai-api"},
+	"pi":         {"anthropic-api", "gemini-api", "openai-api"},
+}
+
+// builtinProvides are the names that built-ins with a v1 original provide. v1
+// cannot state them.
+var builtinProvides = map[string][]string{
+	"github-cli": {"gh"},
+	"gitlab-cli": {"glab"},
 }
 
 // builtinSpecNames lists the built-ins under root that have a v1 original and
@@ -87,6 +94,7 @@ func TestV3BuiltinsLoadLikeTheirV1Originals(t *testing.T) {
 					t.Fatalf("want a v3 built-in and a v1 original, got %q and %q", current.SchemaVersion, previous.SchemaVersion)
 				}
 				current.SchemaVersion = previous.SchemaVersion
+				previous.Provides = builtinProvides[name]
 				if !reflect.DeepEqual(current, previous) {
 					t.Fatalf("spec document differs:\n got %+v\nwant %+v", current, previous)
 				}
@@ -99,6 +107,7 @@ func TestV3BuiltinsLoadLikeTheirV1Originals(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				wantExt.Provides = builtinProvides[name]
 				if !reflect.DeepEqual(gotExt, wantExt) {
 					t.Fatalf("extension differs:\n got %+v\nwant %+v", gotExt, wantExt)
 				}
@@ -148,10 +157,8 @@ func TestDecodeV3SpecRefuses(t *testing.T) {
 		"no name":              {head + "capabilities:\n  - type: org.eclipse.enclave/runtime@1\n    config:\n      priority: 1\n", "needs a name"},
 		"root field in config": {head + "capabilities:\n" + v3RuntimeEntry + "      displayName: Demo\n", "belong at the descriptor root"},
 		"required unknown":     {head + "capabilities:\n" + v3RuntimeEntry + "  - type: com.example/extra@1\n", "unsupported required capability"},
-		"requires on a mixin":  {head + "requires: [git]\ncapabilities:\n" + v3RuntimeEntry, "only supported on a workload"},
-		"provides on workload": {"schemaVersion: \"3\"\nkind: workload\nprovides: [git]\ncapabilities:\n" + v3RuntimeEntry, "only supported on a mixin"},
-		"integrates":           {head + "integrates: [git]\ncapabilities:\n" + v3RuntimeEntry, "not supported yet"},
-		"conflicts":            {head + "conflicts: [git]\ncapabilities:\n" + v3RuntimeEntry, "not supported yet"},
+		"malformed integrates": {head + "integrates: [\"git >=\"]\ncapabilities:\n" + v3RuntimeEntry, "integrates entry"},
+		"versioned conflicts":  {head + "conflicts: [\"git@1\"]\ncapabilities:\n" + v3RuntimeEntry, "conflicts entry"},
 		"malformed provides":   {head + "provides: [\"git >= 1\"]\ncapabilities:\n" + v3RuntimeEntry, "provides"},
 		"build":                {head + "build: |\n  RUN true\ncapabilities:\n" + v3RuntimeEntry, "not supported"},
 		"second document":      {head + "capabilities:\n" + v3RuntimeEntry + "---\nname: other\n", "single YAML document"},

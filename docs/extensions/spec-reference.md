@@ -80,7 +80,7 @@ schemaVersion: "3"
 kind: workload            # a tool; a feature is a mixin
 displayName: Example
 description: Example tool
-requires: [anthropic]     # tools only
+requires: [anthropic]
 
 capabilities:
   - type: org.eclipse.enclave/runtime@1
@@ -93,30 +93,56 @@ capabilities:
 
 | Declaration | Support |
 |-------------|---------|
-| `provides` | Features only |
-| `requires` | Tools only. See [References between extensions](#references-between-extensions) |
+| `provides`, `requires`, `integrates`, `conflicts` | Tools and features. See [References between extensions](#references-between-extensions) |
+| `version` | Version of the `provides` entries that state none |
 | `com.docker.sandbox/credential@1` | One per feature, `optional: true`, `phase: runtime`: an API key with `proxyManaged: true` and exact `inject` domains that share one header and format. Needs a `network-policy@1` |
 | `com.docker.sandbox/network-policy@1` | Only next to a `credential@1`, with `runtime.allow` listing the same domains |
 | Other capabilities | Skipped with a warning when `optional: true`, otherwise a load error |
-| `integrates`, `conflicts`, `providesFrom`, `providesCommands`, capability groups, kit sets, `build`, `dockerfile`, `args` and `${{ kit.args.* }}` references | Load error |
+| `providesFrom`, `providesCommands`, capability groups, kit sets, `build`, `dockerfile`, `args` and `${{ kit.args.* }}` references | Load error |
 
 `kind: command` has no v3 form.
 
 ### References between extensions
 
-References are resolved when a session starts, not when a tool loads:
+Tools and features refer to each other by the names in `provides`. The name of
+an extension itself is not one of them.
 
-- A `requires` entry is met by a selected feature that provides the name,
-  otherwise by the only installed one. That feature then joins the session,
-  also with `--slim` or after `--features -<name>`.
+| Field | Entry | Effect in a session |
+|-------|-------|---------------------|
+| `provides` | `gh` or `gh@2.98.0` | Offers the name. Only one member of a session can |
+| `requires` | `gh` or `gh >= 2, < 3` | Adds the feature that provides the name if it is missing |
+| `integrates` | as `requires` | Adds nothing. Refuses a provider in another version |
+| `conflicts` | `gh` | Refuses any provider, also a default or an added one |
+
+An entry with a version is only met by a provider that states one. What an
+extension provides itself does not count for its own entries.
+
+References are resolved when a session starts, not when an extension loads:
+
+- A `requires` entry is met by the tool or a selected feature that provides the
+  name, otherwise by the only installed feature that does. That feature then
+  joins the session with its own references, also with `--slim` or after
+  `--features -<name>`.
 - If several installed features provide the name and none is selected, the
   session fails and lists the `--features +<name>` choices. `--slim` discards
   the selection; use `--features <name>` instead.
 - If a required feature has build steps, the user must select it.
-- Two features in one session cannot provide the same name, and a credential id
-  or environment variable can have only one owner among the tool and its
-  features.
+- Enclave never drops a feature to resolve a conflict. The error names both
+  sides and the `--features -<name>` that helps, if any.
+- A tool is never added. A feature that requires a name only another tool
+  provides stops the session.
+- A credential id or environment variable can have only one owner among the tool
+  and its features.
 - `providers[].credentials` can name a credential of a required feature.
+
+In a session, a feature comes after the ones it requires or integrates with,
+then `priority` and name decide. For example, its `environment.variables` win
+over theirs. A cycle is an error. This order has two limits:
+
+- The image still installs features by `priority` and name alone, and always
+  before the tool, even if a feature requires the tool. See
+  [Installation order](#installation-order).
+- `feature-entrypoint.d/` scripts run in alphabetical order.
 
 `run`, `update`, `network print` and `devcontainer` apply the same rules.
 `enclave validate-extensions` checks every tool with the default features.
@@ -377,7 +403,7 @@ caches:
 | `needsRoot` | `false` | Run `install.sh` as root |
 | `failOnInstallError` | `false` | Make this feature's install failure fatal |
 | `defaultEnabled` | `true` | Installed when the user does not select features explicitly |
-| `selectable` | `true` | Whether users can select the feature. With `false` it only joins sessions of tools that require it, so it needs `provides` ([v3](#sandbox-kit-spec-v3) only) and is never enabled by default |
+| `selectable` | `true` | Whether users can select the feature. With `false` it only joins sessions in which something requires it, so it needs `provides` ([v3](#sandbox-kit-spec-v3) only) and is never enabled by default |
 | `configDir`, `authFiles` | none | Config directory and auth files for shared tooling such as `github-cli` or `gitlab-cli` |
 
 Features may also declare `credentials` and `network`, for example:

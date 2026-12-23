@@ -49,7 +49,7 @@ func TestResolveSessionAddsRequiredFeatures(t *testing.T) {
 		"nothing required":        {model.BuildOptions{}, nil, nil, ""},
 		"added to an empty set":   {model.BuildOptions{}, []string{"llm-api"}, []string{"llm"}, ""},
 		"holds under slim":        {model.BuildOptions{Slim: true}, []string{"llm-api"}, []string{"llm"}, ""},
-		"two, in requires order":  {model.BuildOptions{Slim: true}, []string{"other-api", "llm-api"}, []string{"other", "llm"}, ""},
+		"two, in feature order":   {model.BuildOptions{Slim: true}, []string{"other-api", "llm-api"}, []string{"llm", "other"}, ""},
 		"holds against removal":   {model.BuildOptions{Features: []string{"heavy", "-llm"}}, []string{"llm-api"}, []string{"heavy", "llm"}, ""},
 		"all skips providers":     {model.BuildOptions{Features: []string{"all"}}, nil, []string{"heavy"}, ""},
 		"all plus requirement":    {model.BuildOptions{Features: []string{"all"}}, []string{"llm-api"}, []string{"heavy", "llm"}, ""},

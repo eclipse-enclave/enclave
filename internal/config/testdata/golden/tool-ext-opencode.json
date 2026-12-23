@@ -3,6 +3,11 @@
   "name": "opencode",
   "display_name": "OpenCode",
   "description": "OpenCode terminal IDE",
+  "requires": [
+    "anthropic",
+    "openai",
+    "gemini"
+  ],
   "default_included": true,
   "priority": 100
 }

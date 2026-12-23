@@ -26,21 +26,6 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 		return specDocument{}, fmt.Errorf("invalid %s: %w", specPath, err)
 	}
 
-	// Enclave takes the session's features from the user's selection. A
-	// declaration it cannot honor is refused, so that its meaning is not lost
-	// without notice.
-	if len(descriptor.Integrates) != 0 || len(descriptor.Conflicts) != 0 {
-		return specDocument{}, fmt.Errorf("%s: integrates and conflicts are not supported yet", specPath)
-	}
-	// Only one direction is resolved so far: a workload requires, a mixin
-	// provides.
-	if descriptor.Kind != kitspec.KindMixin && len(descriptor.Provides) != 0 {
-		return specDocument{}, fmt.Errorf("%s: provides is only supported on a mixin yet", specPath)
-	}
-	if descriptor.Kind != kitspec.KindWorkload && len(descriptor.Requires) != 0 {
-		return specDocument{}, fmt.Errorf("%s: requires is only supported on a workload yet", specPath)
-	}
-
 	var doc specDocument
 	found := false
 	var credential *kitspec.Credential
@@ -100,8 +85,10 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 	doc.SchemaVersion = SpecSchemaVersionV3
 	doc.DisplayName = descriptor.DisplayName
 	doc.Description = descriptor.Description
-	doc.Provides = descriptor.Provides
+	doc.Provides = descriptor.VersionedProvides()
 	doc.Requires = descriptor.Requires
+	doc.Integrates = descriptor.Integrates
+	doc.Conflicts = descriptor.Conflicts
 	doc.Kind = KindMixin
 	if descriptor.Kind == kitspec.KindWorkload {
 		doc.Kind = KindSandbox

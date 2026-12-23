@@ -3,6 +3,11 @@
   "name": "pi",
   "display_name": "Pi Coding Agent",
   "description": "A minimal terminal coding harness",
+  "requires": [
+    "anthropic",
+    "openai",
+    "gemini"
+  ],
   "default_included": true,
   "priority": 100,
   "secrets": {

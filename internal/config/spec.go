@@ -40,11 +40,12 @@ type specDocument struct {
 	DisplayName   string `json:"displayName,omitempty"`
 	Description   string `json:"description,omitempty"`
 
-	// Provides and Requires are the kit references of a v3 descriptor. They
-	// are stated at its root, so neither a v1 document nor the runtime
+	// The kit references of a v3 descriptor. They are stated at its root, so neither a v1 document nor the runtime
 	// capability config can set them.
-	Provides []string `json:"-"`
-	Requires []string `json:"-"`
+	Provides   []string `json:"-"`
+	Requires   []string `json:"-"`
+	Integrates []string `json:"-"`
+	Conflicts  []string `json:"-"`
 
 	Sandbox   *specSandbox   `json:"sandbox,omitempty"`
 	PostStart *specPostStart `json:"postStart,omitempty"`

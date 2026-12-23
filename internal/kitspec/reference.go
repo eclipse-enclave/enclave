@@ -76,6 +76,21 @@ func ParseRequire(entry string) (Require, error) {
 	return parseConstrained("requires", entry)
 }
 
+// ParseIntegrate parses an integrates entry, which has the form of a requires
+// entry.
+func ParseIntegrate(entry string) (Require, error) {
+	return parseConstrained("integrates", entry)
+}
+
+// ParseConflict parses a conflicts entry and returns its normalized name.
+func ParseConflict(entry string) (string, error) {
+	name, err := normalizeName(entry)
+	if err != nil {
+		return "", fmt.Errorf("conflicts entry %q: %w", entry, err)
+	}
+	return name, nil
+}
+
 func parseConstrained(field string, entry string) (Require, error) {
 	rawName, rest := entry, ""
 	if start := constraintsStart.FindStringIndex(entry); start != nil {

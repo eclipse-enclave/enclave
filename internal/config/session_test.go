@@ -21,21 +21,25 @@ import (
 )
 
 func TestDecodeV3SpecReadsKitReferences(t *testing.T) {
-	mixin, err := decodeSpecDocument([]byte("schemaVersion: \"3\"\nkind: mixin\nprovides: [llm, \"llm-api@2.1\"]\n"+
-		"capabilities:\n"+v3RuntimeEntry), "spec.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ext, _ := specToExtension(mixin); !reflect.DeepEqual(ext.Provides, []string{"llm", "llm-api@2.1"}) {
-		t.Fatalf("provides = %v", ext.Provides)
-	}
-	workload, err := decodeSpecDocument([]byte("schemaVersion: \"3\"\nkind: workload\nrequires: [llm]\n"+
-		"capabilities:\n"+v3RuntimeEntry), "spec.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if profile := specToProfile(workload); !reflect.DeepEqual(profile.Requires, []string{"llm"}) {
-		t.Fatalf("requires = %v", profile.Requires)
+	for _, kind := range []string{"mixin", "workload"} {
+		doc, err := decodeSpecDocument([]byte("schemaVersion: \"3\"\nkind: "+kind+"\nversion: \"1.4\"\n"+
+			"provides: [llm, \"llm-api@2.1\"]\nrequires: [\"git >= 2\"]\nintegrates: [\"node < 24\"]\nconflicts: [podman]\n"+
+			"capabilities:\n"+v3RuntimeEntry), "spec.yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		ext, _ := specToExtension(doc)
+		profile := specToProfile(doc)
+		for _, got := range [][][]string{
+			{ext.Provides, ext.Requires, ext.Integrates, ext.Conflicts},
+			{profile.Provides, profile.Requires, profile.Integrates, profile.Conflicts},
+		} {
+			// The descriptor's version fills in for a missing one only.
+			want := [][]string{{"llm@1.4", "llm-api@2.1"}, {"git >= 2"}, {"node < 24"}, {"podman"}}
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("%s: got %v, want %v", kind, got, want)
+			}
+		}
 	}
 }
 
@@ -62,9 +66,9 @@ func TestResolveSession(t *testing.T) {
 		err      string
 	}{
 		"none":                            {nil, nil, nil, ""},
-		"selection only":                  {nil, []string{"plain", "one"}, []string{"plain", "one"}, ""},
-		"by name":                         {[]string{"other", "llm"}, nil, []string{"two", "one"}, ""},
-		"after the selection":             {[]string{"llm"}, []string{"plain"}, []string{"plain", "one"}, ""},
+		"selection only":                  {nil, []string{"plain", "one"}, []string{"one", "plain"}, ""},
+		"by name":                         {[]string{"other", "llm"}, nil, []string{"one", "two"}, ""},
+		"added to the selection":          {[]string{"llm"}, []string{"plain"}, []string{"one", "plain"}, ""},
 		"one feature twice":               {[]string{"llm", "llm-api"}, nil, []string{"one"}, ""},
 		"constraint met":                  {[]string{"llm-api >= 2.0"}, nil, []string{"one"}, ""},
 		"constraint unmet":                {[]string{"llm-api >= 3"}, nil, nil, "installed providers do not satisfy: one (llm-api@2.1)"},
@@ -75,9 +79,9 @@ func TestResolveSession(t *testing.T) {
 		"several installed":               {[]string{"shared"}, nil, nil, "provides: two, three, hidden; select one with --features +two or --features +three"},
 		"several, none selectable":        {[]string{"lock"}, nil, nil, "remove all but one"},
 		"selected one wins":               {[]string{"shared"}, []string{"three"}, []string{"three"}, ""},
-		"selected one in a wrong version": {[]string{"tool >= 2"}, []string{"old"}, nil, "selected feature does not satisfy: old (tool@1)"},
-		"two selected providers":          {nil, []string{"two", "three"}, nil, `features "two" and "three" both provide "shared"`},
-		"added one repeats a name":        {[]string{"side"}, []string{"two"}, nil, `features "two" and "three" both provide "shared"`},
+		"selected one in a wrong version": {[]string{"tool >= 2"}, []string{"old"}, nil, "session does not satisfy: it has old (tool@1)"},
+		"two selected providers":          {nil, []string{"two", "three"}, nil, `feature "two" and feature "three" both provide "shared"`},
+		"added one repeats a name":        {[]string{"side"}, []string{"two"}, nil, `feature "two" and feature "three" both provide "shared"`},
 		"malformed":                       {[]string{"llm >="}, nil, nil, "requires entry"},
 		"credential id twice":             {nil, []string{"key", "same-id"}, nil, `secret "key" is declared by both feature "key" and feature "same-id"`},
 		"variable twice":                  {nil, []string{"key", "same-env"}, nil, `env var "KEY" is declared by both feature "key" and feature "same-env"`},
@@ -107,10 +111,132 @@ func TestResolveSession(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if names := featureNames(got.Features); !slices.Equal(names, tc.want) {
+			if names := extensionNames(got.Features); !slices.Equal(names, tc.want) {
 				t.Fatalf("got %v, want %v", names, tc.want)
 			}
 		})
+	}
+}
+
+func extensionNames(features []model.Extension) []string {
+	var names []string
+	for _, feature := range features {
+		names = append(names, feature.Name)
+	}
+	return names
+}
+
+// References between all members of a session. "demo" is the tool.
+func TestResolveSessionReferences(t *testing.T) {
+	feature := func(name string, priority int, edit func(*model.Extension)) model.Extension {
+		f := model.Extension{Name: name, Priority: priority}
+		edit(&f)
+		return f
+	}
+	provides := func(entries ...string) func(*model.Extension) {
+		return func(f *model.Extension) { f.Provides = entries }
+	}
+	features := []model.Extension{
+		feature("key", 100, provides("key@2")),
+		feature("sdk", 50, func(f *model.Extension) { f.Provides, f.Requires = []string{"sdk"}, []string{"key"} }),
+		feature("app", 10, func(f *model.Extension) { f.Provides, f.Requires = []string{"app"}, []string{"sdk"} }),
+		feature("early", 1, func(f *model.Extension) { f.Integrates = []string{"key >= 2"} }),
+		feature("outdated", 1, func(f *model.Extension) { f.Integrates = []string{"key < 2"} }),
+		feature("no-key", 60, func(f *model.Extension) { f.Conflicts = []string{"key"} }),
+		feature("lonely", 60, func(f *model.Extension) { f.Provides, f.Conflicts = []string{"lonely"}, []string{"lonely"} }),
+		feature("narcissist", 60, func(f *model.Extension) { f.Provides, f.Requires = []string{"mirror"}, []string{"mirror"} }),
+		feature("needs-missing", 60, func(f *model.Extension) { f.Requires = []string{"missing"} }),
+		feature("needs-old-key", 60, func(f *model.Extension) { f.Requires = []string{"key < 2"} }),
+		feature("ping", 60, func(f *model.Extension) { f.Provides, f.Requires = []string{"ping"}, []string{"pong"} }),
+		feature("pong", 60, func(f *model.Extension) { f.Provides, f.Integrates = []string{"pong"}, []string{"ping"} }),
+		feature("behind-cycle", 1, func(f *model.Extension) { f.Requires = []string{"ping"} }),
+		feature("either-a", 60, provides("either", "extra")),
+		feature("either-b", 60, provides("either")),
+		feature("plugin", 1, func(f *model.Extension) { f.Provides, f.Requires = []string{"plugin"}, []string{"tool-api"} }),
+		feature("same-as-tool", 60, provides("tool-api")),
+	}
+	for name, tc := range map[string]struct {
+		tool     model.Profile
+		selected string
+		want     string
+		err      string
+	}{
+		"chain of the tool":        {model.Profile{Requires: []string{"app"}}, "", "key sdk app", ""},
+		"chain of a feature":       {model.Profile{}, "app", "key sdk app", ""},
+		"shared by two":            {model.Profile{Requires: []string{"key"}}, "sdk", "key sdk", ""},
+		"feature without provides": {model.Profile{}, "early", "early", ""},
+
+		"integrates orders":           {model.Profile{}, "early key", "key early", ""},
+		"integrates unmet":            {model.Profile{}, "outdated key", "", `feature "outdated" integrates with "key < 2", which the session does not satisfy: it has key (key@2); leave one out with --features -key or --features -outdated`},
+		"integrates unmet, added":     {model.Profile{Requires: []string{"key"}}, "outdated", "", "leave it out with --features -outdated"},
+		"integrates absent":           {model.Profile{}, "outdated", "outdated", ""},
+		"tool integrates, not met":    {model.Profile{Integrates: []string{"key > 2"}}, "key", "", `tool "demo" integrates with "key > 2"`},
+		"tool integrates, never adds": {model.Profile{Integrates: []string{"key"}}, "", "", ""},
+
+		"conflict of two selected":     {model.Profile{}, "key no-key", "", `feature "no-key" conflicts with "key", which feature "key" provides; leave one out with --features -no-key or --features -key`},
+		"conflict with an added one":   {model.Profile{}, "no-key sdk", "", `which feature "key" (required by feature "sdk") provides; leave one out with --features -no-key or --features -sdk`},
+		"conflict with the tool's own": {model.Profile{Requires: []string{"key"}}, "no-key", "", `which feature "key" (required by tool "demo") provides; leave it out with --features -no-key`},
+		"required and selected":        {model.Profile{Requires: []string{"key"}}, "no-key key", "", `which feature "key" provides; leave it out with --features -no-key`},
+		"tool conflicts":               {model.Profile{Conflicts: []string{"key"}}, "key", "", `tool "demo" conflicts with "key", which feature "key" provides; leave it out with --features -key`},
+		"conflicts with a tool":        {model.Profile{Provides: []string{"key"}}, "no-key", "", `which tool "demo" provides; leave it out with --features -no-key`},
+		"nothing to leave out":         {model.Profile{Requires: []string{"key"}, Conflicts: []string{"key"}}, "", "", `provides$`},
+		"conflict with an own name":    {model.Profile{}, "lonely", "lonely", ""},
+
+		"own name does not count":    {model.Profile{}, "narcissist", "", `neither tool "demo" nor an installed feature provides; leave it out with --features -narcissist`},
+		"missing, for a feature":     {model.Profile{}, "needs-missing", "", `feature "needs-missing" requires "missing"`},
+		"wrong version, for feature": {model.Profile{}, "needs-old-key", "", "installed providers do not satisfy: key (key@2); leave it out with --features -needs-old-key"},
+
+		"cycle":                 {model.Profile{}, "ping", "", `form a cycle: feature "ping" needs feature "pong" needs feature "ping"$`},
+		"cycle behind a member": {model.Profile{}, "behind-cycle", "", `form a cycle: feature "ping" needs feature "pong" needs feature "ping"$`},
+		"cycle with the tool":   {model.Profile{Provides: []string{"tool-api"}, Requires: []string{"plugin"}}, "", "", `tool "demo" needs feature "plugin" needs tool "demo"$`},
+
+		"decided by a later entry": {model.Profile{Requires: []string{"either", "extra"}}, "", "either-a", ""},
+		"undecided":                {model.Profile{Requires: []string{"either"}}, "", "", "more than one installed feature provides"},
+
+		"tool provides":              {model.Profile{Provides: []string{"tool-api"}}, "plugin", "plugin", ""},
+		"order through the tool":     {model.Profile{Provides: []string{"tool-api"}, Requires: []string{"key"}}, "plugin", "key plugin", ""},
+		"tool and feature, one name": {model.Profile{Provides: []string{"tool-api"}}, "same-as-tool", "", `tool "demo" and feature "same-as-tool" both provide "tool-api"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var selected []model.Extension
+			for _, f := range features {
+				if slices.Contains(strings.Fields(tc.selected), f.Name) {
+					selected = append(selected, f)
+				}
+			}
+			tc.tool.Name = "demo"
+			session, err := resolveSession(model.Paths{}, tc.tool, selected, features)
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error()+"$", tc.err) {
+					t.Fatalf("want error containing %q, got %v", tc.err, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := strings.Join(extensionNames(session.Features), " "); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestToolSecretsFollowRequiredFeatures(t *testing.T) {
+	features := []model.Extension{
+		{Name: "sdk", Provides: []string{"sdk"}, Requires: []string{"key"}},
+		{Name: "key", Provides: []string{"key"}, Secrets: map[string]model.SecretConfig{"key": {EnvVars: []string{"KEY"}}}},
+	}
+	for requires, want := range map[string]int{"sdk": 1, "": 0} {
+		profile := model.Profile{Name: "demo", Requires: strings.Fields(requires)}
+		session, err := resolveSession(model.Paths{}, profile, features[:1], features)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(session.Features) != 2 || len(session.ToolSecrets()) != want || session.RequiredBy("key") != `feature "sdk"` {
+			t.Fatalf("requires %q: features %v, tool credentials %v, required by %s",
+				requires, extensionNames(session.Features), session.ToolSecrets(), session.RequiredBy("key"))
+		}
 	}
 }
 
@@ -143,20 +269,30 @@ func TestRequiredFeaturesAssumesTheDefaultSelection(t *testing.T) {
 	paths := model.Paths{FeaturesDir: t.TempDir()}
 	writeSpec(t, paths.FeaturesDir, "llm", strings.Replace(llmFeatureSpec, "      name: llm\n", "      name: llm\n      selectable: false\n", 1))
 	profile := model.Profile{Name: "demo", Requires: []string{"llm"}}
-	check := func(want string) {
+	check := func(want ...string) {
 		t.Helper()
 		required, err := RequiredFeatures(paths, profile)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if names := featureNames(required); !slices.Equal(names, []string{want}) {
-			t.Fatalf("required = %v, want %s", names, want)
+		if names := extensionNames(required); !slices.Equal(names, want) {
+			t.Fatalf("required = %v, want %v", names, want)
 		}
 	}
 	check("llm")
 	writeSpec(t, paths.FeaturesDir, "mine", strings.Replace(llmFeatureSpec, "name: llm\n", "name: mine\n", 1))
 	writeSpec(t, paths.FeaturesDir, "same-key", "schemaVersion: \"1\"\nkind: mixin\nname: same-key\ncredentials:\n  sources:\n    llm-key: { env: [LLM_KEY] }\n")
 	check("mine")
+	// Unlike a session, it does not refuse default features that fail for
+	// reasons of their own.
+	writeSpec(t, paths.FeaturesDir, "broken", strings.Replace(strings.Replace(llmFeatureSpec, "provides: [llm]", "requires: [missing]\nconflicts: [llm]", 1), "name: llm\n", "name: broken\n", 1))
+	check("mine")
+	writeSpec(t, paths.FeaturesDir, "mine", strings.Replace(strings.Replace(llmFeatureSpec, "provides: [llm]", "provides: [llm]\nrequires: [base]", 1), "name: llm\n", "name: mine\n", 1))
+	if _, err := RequiredFeatures(paths, profile); err == nil || !strings.Contains(err.Error(), `feature "mine" requires "base"`) {
+		t.Fatalf("want the requirement of a required feature reported, got %v", err)
+	}
+	writeSpec(t, paths.FeaturesDir, "base", strings.Replace(strings.Replace(llmFeatureSpec, "provides: [llm]", "provides: [base]", 1), "name: llm\n", "name: base\n", 1))
+	check("base", "mine")
 }
 
 func TestMissingProviderNamesTheReplacingUserFeature(t *testing.T) {

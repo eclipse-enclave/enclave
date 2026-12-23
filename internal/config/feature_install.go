@@ -49,7 +49,7 @@ func FeatureHasBuildSteps(paths model.Paths, feature model.Extension) bool {
 }
 
 // SelectableFeatures returns the features a user can select. The others only
-// join the sessions of the tools that require them.
+// join sessions in which something requires them.
 func SelectableFeatures(features []model.Extension) []model.Extension {
 	selectable := make([]model.Extension, 0, len(features))
 	for _, feature := range features {

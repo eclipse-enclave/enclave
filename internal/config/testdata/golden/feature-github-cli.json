@@ -5,6 +5,9 @@
   "description": "GitHub CLI (gh)",
   "needs_root": true,
   "default_enabled": true,
+  "provides": [
+    "gh"
+  ],
   "priority": 50,
   "config_dir": ".config/gh",
   "auth_files": [

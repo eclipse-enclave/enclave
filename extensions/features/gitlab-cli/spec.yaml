@@ -9,6 +9,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: GitLab CLI
 description: GitLab CLI (glab)
+provides: [glab]
 
 capabilities:
   - type: org.eclipse.enclave/runtime@1

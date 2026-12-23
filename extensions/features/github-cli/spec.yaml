@@ -9,6 +9,7 @@ schemaVersion: "3"
 kind: mixin
 displayName: GitHub CLI
 description: GitHub CLI (gh)
+provides: [gh]
 
 capabilities:
   - type: org.eclipse.enclave/runtime@1

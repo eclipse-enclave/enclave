@@ -10,11 +10,91 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"enclave/internal/model"
 )
+
+// builtinSpecKinds pairs each built-in root with its frozen v1 twin under
+// testdata/legacy-spec, which records the built-ins as they were before the
+// move to v3.
+var builtinSpecKinds = []struct {
+	kind         string
+	root, legacy string
+}{
+	{KindSandbox, "../../extensions/tools", "testdata/legacy-spec/tools"},
+	{KindMixin, "../../extensions/features", "testdata/legacy-spec/features"},
+}
+
+func builtinSpecNames(t *testing.T, root string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			names = append(names, entry.Name())
+		}
+	}
+	if len(names) == 0 {
+		t.Fatalf("no extensions under %s", root)
+	}
+	return names
+}
+
+func TestV3BuiltinsLoadLikeTheirV1Originals(t *testing.T) {
+	builtin := model.Paths{ToolsDir: builtinSpecKinds[0].root, FeaturesDir: builtinSpecKinds[1].root}
+	legacy := model.Paths{ToolsDir: builtinSpecKinds[0].legacy, FeaturesDir: builtinSpecKinds[1].legacy}
+	for _, k := range builtinSpecKinds {
+		for _, name := range builtinSpecNames(t, k.root) {
+			t.Run(name, func(t *testing.T) {
+				current, err := LoadSpec(builtin, name, k.kind)
+				if err != nil {
+					t.Fatal(err)
+				}
+				previous, err := LoadSpec(legacy, name, k.kind)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if current.SchemaVersion != SpecSchemaVersionV3 || previous.SchemaVersion != SpecSchemaVersion {
+					t.Fatalf("want a v3 built-in and a v1 original, got %q and %q", current.SchemaVersion, previous.SchemaVersion)
+				}
+				current.SchemaVersion = previous.SchemaVersion
+				if !reflect.DeepEqual(current, previous) {
+					t.Fatalf("spec document differs:\n got %+v\nwant %+v", current, previous)
+				}
+
+				gotExt, err := loadSpecExtension(builtin, name, k.kind)
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantExt, err := loadSpecExtension(legacy, name, k.kind)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(gotExt, wantExt) {
+					t.Fatalf("extension differs:\n got %+v\nwant %+v", gotExt, wantExt)
+				}
+
+				gotSummary, err := SummarizeSpecDir(filepath.Join(k.root, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				wantSummary, err := SummarizeSpecDir(filepath.Join(k.legacy, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(gotSummary, wantSummary) {
+					t.Fatalf("installer summary differs:\n got %+v\nwant %+v", gotSummary, wantSummary)
+				}
+			})
+		}
+	}
+}
 
 const v3RuntimeEntry = "  - type: org.eclipse.enclave/runtime@1\n    config:\n      name: demo\n"
 

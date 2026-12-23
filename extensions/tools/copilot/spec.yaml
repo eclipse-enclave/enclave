@@ -5,67 +5,71 @@
 #
 # SPDX-License-Identifier: MIT
 
-schemaVersion: "1"
-kind: sandbox
-name: copilot
+schemaVersion: "3"
+kind: workload
 displayName: Copilot CLI
 description: Copilot CLI
 
-sandbox:
-  entrypoint: { run: [copilot, --disable-builtin-mcps, --disable-client-telemetry] }
-  configDir: .copilot
-  statePaths: [
-    config.json,
-    session-state/,
-    sidebar-sessions-state/,
-    command-history-state*,
-    session-store.db*,
-    permissions-config.json,
-    mcp-oauth-config/,
-    mcp-secrets/,
-    installed-plugins/,
-    plugin-data/
-  ]
-  qemuMinMemoryMiB: 4096
-  skillsDir: .copilot/skills
-  settingsFile: copilot-settings.json
-  settingsTarget: .copilot/settings.json
-  yoloFlag: --yolo
-  yoloEnabled: true
-  continueArgs: [--continue]
-  resumeArgs: [--resume]
-  passthroughPaths: [
-    agents/,
-    copilot-instructions.md,
-    extensions/,
-    hooks/,
-    instructions/,
-    lsp-config.json,
-    mcp-config.json,
-    providers.json,
-    settings.json,
-    skills/]
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: copilot
 
-credentials:
-  sources:
-    copilot-github-token:
-      env: [COPILOT_GITHUB_TOKEN]
-      placeholder:
-        prefix: github_pat_
-        random: { encoding: alphanumeric, length: 82 }
+      sandbox:
+        entrypoint: { run: [copilot, --disable-builtin-mcps, --disable-client-telemetry] }
+        configDir: .copilot
+        statePaths: [
+          config.json,
+          session-state/,
+          sidebar-sessions-state/,
+          command-history-state*,
+          session-store.db*,
+          permissions-config.json,
+          mcp-oauth-config/,
+          mcp-secrets/,
+          installed-plugins/,
+          plugin-data/
+        ]
+        qemuMinMemoryMiB: 4096
+        skillsDir: .copilot/skills
+        settingsFile: copilot-settings.json
+        settingsTarget: .copilot/settings.json
+        yoloFlag: --yolo
+        yoloEnabled: true
+        continueArgs: [--continue]
+        resumeArgs: [--resume]
+        passthroughPaths: [
+          agents/,
+          copilot-instructions.md,
+          extensions/,
+          hooks/,
+          instructions/,
+          lsp-config.json,
+          mcp-config.json,
+          providers.json,
+          settings.json,
+          skills/]
 
-network:
-  serviceDomains:
-    api.github.com: copilot-github-token
-    "*.githubcopilot.com": copilot-github-token
-  serviceAuth:
-    copilot-github-token: { headerName: Authorization, valueFormat: "Bearer %s" }
+      credentials:
+        sources:
+          copilot-github-token:
+            env: [COPILOT_GITHUB_TOKEN]
+            placeholder:
+              prefix: github_pat_
+              random: { encoding: alphanumeric, length: 82 }
 
-providers:
-  - name: github
-    credentials: [copilot-github-token]
-    authFiles: [config.json]
-    authSession:
-      mode: any
-      checks:
-        - { file: config.json, type: file_exists }
+      network:
+        serviceDomains:
+          api.github.com: copilot-github-token
+          "*.githubcopilot.com": copilot-github-token
+        serviceAuth:
+          copilot-github-token: { headerName: Authorization, valueFormat: "Bearer %s" }
+
+      providers:
+        - name: github
+          credentials: [copilot-github-token]
+          authFiles: [config.json]
+          authSession:
+            mode: any
+            checks:
+              - { file: config.json, type: file_exists }

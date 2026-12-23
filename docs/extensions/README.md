@@ -31,6 +31,7 @@ Extensions add agents, development tools, and host commands to Enclave.
 | `node-dev` | 70 | on | Node.js dev tools: nvm, typescript, yarn, pnpm |
 | `python-dev` | 70 | on | Python dev tools: black, ruff, mypy, pytest, pre-commit |
 | `theia-dev` | 75 | opt-in | Build and run Theia and other Electron apps: native module headers, Electron runtime libraries, Xvfb, Theia's download domains |
+| `anthropic`, `gemini`, `openai` | 100 | by tool | API key of the provider and the hosts it is released to; added by tools that [require](spec-reference.md#sandbox-kit-spec-v3) it, not selectable |
 
 Select features with the `features` key or `--features`
 ([List options](../configuration.md#list-options)). Built-in tools are listed

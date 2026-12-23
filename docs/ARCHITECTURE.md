@@ -225,7 +225,7 @@ Both are in [`.dockerignore`](../.dockerignore).
 
 ### Tool profiles and asset discovery
 
-A tool profile is `extensions/tools/<tool>/spec.yaml` (`kind: sandbox`)
+A tool profile is `extensions/tools/<tool>/spec.yaml` (`kind: workload`)
 ([fields](extensions/spec-reference.md)). Assets resolve as described in
 [DEV.md](DEV.md#how-the-binary-finds-its-assets); the former unversioned
 data-root lookup is not used.

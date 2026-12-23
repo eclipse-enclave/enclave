@@ -31,7 +31,7 @@ enclave tools add eclipse-enclave/enclave-extensions --name <tool>
 
 The tool is chosen once and saved as the `tool` key; IDE profiles are selected
 with `--tool theia`. See [Tool selection](cli-reference.md#tool-selection).
-Profiles live in `extensions/tools/<tool>/spec.yaml` (`kind: sandbox`) and
+Profiles live in `extensions/tools/<tool>/spec.yaml` (`kind: workload`) and
 declare the command, config and skills directories, QEMU settings, and auth
 providers; see [Extensions](extensions/README.md).
 

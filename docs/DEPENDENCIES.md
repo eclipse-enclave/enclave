@@ -11,13 +11,15 @@ repository-root [DEPENDENCIES](../DEPENDENCIES) file.
 | Module | Version | Purpose |
 |--------|---------|---------|
 | `github.com/BurntSushi/toml` | `v1.6.0` | TOML parsing and encoding for host-side config patch merging |
+| `github.com/docker/sandbox-kit-spec/v3` | `v3.0.0-m.14` | Reference parser and validation for sandbox kit spec v3 extension specs |
 | `github.com/moby/patternmatcher` | `v0.6.1` | `.dockerignore` parsing (`ignorefile`) for build-input hashing |
 | `github.com/spf13/cobra` | `v1.10.2` | CLI framework for command parsing |
 | `github.com/spf13/pflag` | `v1.0.10` | Flag parsing library used by Cobra |
 | `github.com/tidwall/jsonc` | `v0.3.2` | JSONC preprocessing (comments, trailing commas) for devcontainer config parsing |
-| `golang.org/x/crypto` | `v0.48.0` | TLS and crypto primitives for the network gateway's MITM proxy |
-| `golang.org/x/sys` | `v0.41.0` | Unix and Windows system calls: terminal handling, file locks, filesystem checks, and the Windows launcher's drive-letter queries |
-| `golang.org/x/term` | `v0.40.0` | Terminal and TTY detection for colored output, prompts, and raw-mode console handling |
+| `golang.org/x/crypto` | `v0.59.0` | TLS and crypto primitives for the network gateway's MITM proxy |
+| `golang.org/x/sys` | `v0.50.0` | Unix and Windows system calls: terminal handling, file locks, filesystem checks, and the Windows launcher's drive-letter queries |
+| `golang.org/x/term` | `v0.48.0` | Terminal and TTY detection for colored output, prompts, and raw-mode console handling |
+| `gopkg.in/yaml.v3` | `v3.0.1` | Rejecting v3 specs with more than one YAML document |
 | `sigs.k8s.io/yaml` | `v1.6.0` | YAML/JSON extension manifest decoding |
 
 `go.mod` is the source of truth for versions; update this table when a direct

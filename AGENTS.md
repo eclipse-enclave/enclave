@@ -83,7 +83,7 @@ When reviewing, a missing `CHANGELOG.md` entry is not a finding. These are: an e
 
 - Start with `docs/extensions/README.md` (architecture), `docs/extensions/spec-reference.md` (`spec.yaml` fields), and `docs/extensions/adding-a-tool.md` / `adding-a-feature.md` (step-by-step guides). Every tool or feature extension must include a `README.md`.
 - Core ships six tools (Claude Code, Codex, Copilot, Theia with `theia-next`, OpenCode, Pi). New tools go to `eclipse-enclave/enclave-extensions`; see `CONTRIBUTING.md`.
-- Kinds: tools (`kind: sandbox`, `extensions/tools/<tool>/`), features (`kind: mixin`, `extensions/features/<feature>/`), and command extensions (`kind: command`, user root only, host commands only). Tool settings templates live under `extensions/tools/<tool>/templates/` and are baked into the image.
+- Kinds: tools (`kind: sandbox`, or `workload` in a `schemaVersion: "3"` spec, `extensions/tools/<tool>/`), features (`kind: mixin`, `extensions/features/<feature>/`), and command extensions (`kind: command`, user root only, host commands only). Tool settings templates live under `extensions/tools/<tool>/templates/` and are baked into the image.
 - Memory scope, disable arguments, and preserved runtime state are declared with `sandbox.memoryScope`, `sandbox.noMemoryArgs`, and `sandbox.statePaths`; see [Agent Memory](docs/runtime/stores.md#agent-memory).
 - User-side overrides, patches, and skills (paths and precedence) are documented in `docs/tool-config.md`.
 - Provenance (`.enclave-source.json`) and `commands/` in an installed extension are excluded from the build context and image hash. See `docs/extensions/installing.md`.

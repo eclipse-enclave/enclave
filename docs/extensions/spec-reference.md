@@ -8,7 +8,10 @@ gateway header injection see [Credentials and providers](credentials.md).
 
 - Each extension has exactly one `spec.yaml`, or alternatively `spec.json`.
 - Field names are camelCase. Decoding is strict: an unknown field is a load
-  error, and `schemaVersion` must be `"1"`.
+  error.
+- `schemaVersion` is `"1"`, the format described on this page, or `"3"`, which
+  puts the same fields into a [sandbox kit spec v3](#sandbox-kit-spec-v3)
+  descriptor. The built-in extensions use `"3"`.
 - The authoritative shape is the `specDocument` struct in
   `internal/config/spec.go`.
 - `name` and `kind` are validated against the file's location and directory
@@ -62,6 +65,42 @@ Sections: [tool fields](#tool-fields-sandbox),
 A `kind: command` spec accepts only `schemaVersion`, `kind`, `name`,
 `displayName`, and `description`; see
 [Command extensions](README.md#command-extensions).
+
+## Sandbox kit spec v3
+
+Support for Docker's
+[sandbox kit spec v3](https://github.com/docker/sandbox-kit-spec) is in
+progress. A v3 spec states `kind`, `displayName`, `description` and its kit
+references at the root. All other fields of this page go into the config of
+one `org.eclipse.enclave/runtime@1` capability:
+
+```yaml
+schemaVersion: "3"
+kind: workload            # a tool; a feature is a mixin
+displayName: Example
+description: Example tool
+requires: [anthropic]     # tools only
+
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: example
+      sandbox:
+        entrypoint: { run: [example] }
+        configDir: .example
+```
+
+| Declaration | Support |
+|-------------|---------|
+| `provides` | Features only |
+| `requires` | Tools only. Each entry must match exactly one installed feature, which then joins every session of the tool, also with `--slim`. If that feature has build steps, the user must select it |
+| `com.docker.sandbox/credential@1` | One per feature, `optional: true`, `phase: runtime`: an API key with `proxyManaged: true` and exact `inject` domains that share one header and format. Needs a `network-policy@1` |
+| `com.docker.sandbox/network-policy@1` | Only next to a `credential@1`, with `runtime.allow` listing the same domains |
+| Other capabilities | Skipped with a warning when `optional: true`, otherwise a load error |
+| `integrates`, `conflicts`, `providesFrom`, kit sets, `build`, `dockerfile`, `args` | Load error |
+
+A feature with `provides` and no build steps only declares something. Users
+cannot select it. `kind: command` has no v3 form.
 
 ## Tool files
 

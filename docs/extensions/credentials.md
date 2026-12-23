@@ -7,7 +7,9 @@ may declare all of it, features all but `providers`. The service id is the same
 key in each map. For how users supply credentials, see
 [Authentication and secrets](../auth.md).
 
-From `extensions/tools/claude/spec.yaml`:
+The Claude Code tool, written as one `schemaVersion: "1"` spec (the built-in
+one takes the API key from the `anthropic` feature, see
+[Sandbox kit spec v3](spec-reference.md#sandbox-kit-spec-v3)):
 
 ```yaml
 credentials:

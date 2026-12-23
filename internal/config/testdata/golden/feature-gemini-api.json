@@ -1,11 +1,12 @@
 {
   "type": "mixin",
-  "name": "gemini",
+  "name": "gemini-api",
   "display_name": "Gemini API",
   "description": "Gemini API key and the host it is released to",
   "provides": [
     "gemini"
   ],
+  "required_only": true,
   "priority": 100,
   "secrets": {
     "gemini-api-key": {

@@ -293,6 +293,51 @@ network:
 	}
 }
 
+// A running gateway is reloaded without knowing the session's features. The
+// ones the tool requires are part of every session, so their hosts must stay.
+func TestEffectiveResolverResolveKeepsRequiredFeatureHosts(t *testing.T) {
+	root := t.TempDir()
+	paths := model.Paths{ToolsDir: filepath.Join(root, "tools"), FeaturesDir: filepath.Join(root, "features"), AllowlistsDir: root}
+	for path, spec := range map[string]string{
+		filepath.Join(paths.ToolsDir, "speccy"): `schemaVersion: "3"
+kind: workload
+requires: [llm]
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: speccy
+      sandbox: { entrypoint: { run: [speccy] } }
+`,
+		filepath.Join(paths.FeaturesDir, "llm-api"): `schemaVersion: "3"
+kind: mixin
+provides: [llm]
+capabilities:
+  - type: org.eclipse.enclave/runtime@1
+    config:
+      name: llm-api
+      selectable: false
+      credentials: { sources: { llm-key: { env: [LLM_KEY] } } }
+      network:
+        serviceDomains: { llm.example.com: llm-key }
+        serviceAuth: { llm-key: { headerName: x-key } }
+`,
+	} {
+		if err := os.MkdirAll(path, 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(path, config.SpecFilename), []byte(spec), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := NewEffectiveResolver(paths, t.TempDir()).Resolve(ResolveInput{Tool: "speccy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(result.Effective.Domains, "llm.example.com") {
+		t.Fatalf("required feature's host is missing: %v", result.Effective.Domains)
+	}
+}
+
 func preparePolicyTestTool(t *testing.T) (string, string) {
 	t.Helper()
 	toolsDir := filepath.Join(t.TempDir(), "tools")

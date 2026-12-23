@@ -1,4 +1,4 @@
-# anthropic
+# anthropic-api
 
 Declares the Anthropic API key (`ANTHROPIC_API_KEY`) and the hosts it is
 released to (`api.anthropic.com`, `*.anthropic.com`). It installs nothing.

@@ -48,15 +48,26 @@ func FeatureHasBuildSteps(paths model.Paths, feature model.Extension) bool {
 	return len(feature.AptPackages) != 0 || len(feature.InstallCommandUsers) != 0 || FeatureHasExecutableInstall(paths, feature.Name)
 }
 
-// SelectableFeatures returns the features a user can select. A feature that
-// provides something and has no build steps only declares: it joins the
-// sessions of the tools that require it and is left out here.
-func SelectableFeatures(paths model.Paths, features []model.Extension) []model.Extension {
+// SelectableFeatures returns the features a user can select. The others only
+// join the sessions of the tools that require them.
+func SelectableFeatures(features []model.Extension) []model.Extension {
 	selectable := make([]model.Extension, 0, len(features))
 	for _, feature := range features {
-		if len(feature.Provides) == 0 || FeatureHasBuildSteps(paths, feature) {
+		if !feature.RequiredOnly {
 			selectable = append(selectable, feature)
 		}
 	}
 	return selectable
+}
+
+// DefaultEnabledFeatures returns the features that are selected when the user
+// names none.
+func DefaultEnabledFeatures(features []model.Extension) []model.Extension {
+	enabled := make([]model.Extension, 0, len(features))
+	for _, feature := range SelectableFeatures(features) {
+		if feature.DefaultEnabled {
+			enabled = append(enabled, feature)
+		}
+	}
+	return enabled
 }

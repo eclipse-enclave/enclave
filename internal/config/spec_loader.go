@@ -52,6 +52,9 @@ func LoadSpec(paths model.Paths, name string, kind string) (specDocument, error)
 	if err := validateProxyManaged(doc, specPath); err != nil {
 		return specDocument{}, err
 	}
+	if err := validateSelectable(doc, specPath); err != nil {
+		return specDocument{}, err
+	}
 	if err := validateEntrypointArgv(doc, specPath); err != nil {
 		return specDocument{}, err
 	}
@@ -61,6 +64,21 @@ func LoadSpec(paths model.Paths, name string, kind string) (specDocument, error)
 	warnUnknownFilesEntries(filepath.Join(filepath.Dir(specPath), "files"), name, specWarn)
 
 	return doc, nil
+}
+
+// validateSelectable refuses selectable: false where the feature could then
+// never take part in a session, or would have to while nobody requires it.
+func validateSelectable(doc specDocument, specPath string) error {
+	if doc.Selectable == nil || *doc.Selectable {
+		return nil
+	}
+	if len(doc.Provides) == 0 {
+		return fmt.Errorf("%s: selectable: false needs provides, otherwise nothing can add the feature", specPath)
+	}
+	if doc.DefaultEnabled != nil && *doc.DefaultEnabled {
+		return fmt.Errorf("%s: selectable: false cannot be combined with defaultEnabled: true", specPath)
+	}
+	return nil
 }
 
 // warnUnknownFilesEntries warns for any entry directly under an extension's
@@ -248,11 +266,7 @@ func loadSpecProfile(paths model.Paths, name string) (model.Profile, error) {
 	}
 
 	profile := specToProfile(doc)
-	required, err := RequiredFeatures(paths, profile)
-	if err != nil {
-		return model.Profile{}, fmt.Errorf("invalid profile %s: %w", specSourceLabel(name), err)
-	}
-	if err := validateAndNormalizeProfile(&profile, required...); err != nil {
+	if err := validateAndNormalizeProfile(&profile); err != nil {
 		return model.Profile{}, fmt.Errorf("invalid profile %s: %w", specSourceLabel(name), err)
 	}
 

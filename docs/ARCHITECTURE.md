@@ -135,6 +135,7 @@ The network request flow, restricted and unrestricted, has separate
 | [`extensions/tools/`](../extensions/tools/) | Per-tool `spec.yaml`, templates, allowlists, install and `check-update.sh` scripts |
 | [`internal/config/paths.go`](../internal/config/paths.go) | Resolves the app root (`ENCLAVE_HOME`, adjacent tree, or embedded store) |
 | [`internal/config/profile.go`](../internal/config/profile.go) | Loads and lists tool profiles |
+| [`internal/config/session.go`](../internal/config/session.go) | Resolves the features of a session, including the ones its tool [requires](extensions/spec-reference.md#references-between-extensions) |
 | [`internal/domainpattern/pattern.go`](../internal/domainpattern/pattern.go) | Strict domain patterns for secret release hosts |
 | [`internal/kitspec/`](../internal/kitspec/) | Strict reader for the supported part of [sandbox kit spec v3](extensions/spec-reference.md#sandbox-kit-spec-v3) descriptors |
 

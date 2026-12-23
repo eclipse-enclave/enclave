@@ -27,7 +27,7 @@ func normalizeConfiguredBuildOptions(paths model.Paths, opts model.Options, feat
 		if err != nil {
 			return build, warnings, err
 		}
-		build.Features, err = selectBuildFeatures(paths, availableFeatures, build)
+		build.Features, err = selectBuildFeatures(availableFeatures, build)
 		if err != nil {
 			return build, warnings, err
 		}

@@ -460,6 +460,10 @@ func printPostInstallHints(env Env, kind model.ExtensionKind, name string, caps 
 			env.note("the next run of %s rebuilds the image", name)
 		}
 	case model.KindFeature:
+		if caps.Spec.Selectable != nil && !*caps.Spec.Selectable {
+			env.note("%s cannot be selected; it joins the sessions of tools that require it", name)
+			return
+		}
 		if contentChanged {
 			env.note("the next run with %s enabled rebuilds the image", name)
 		}

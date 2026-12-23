@@ -39,8 +39,8 @@ type currentPolicyContext struct {
 	Resolved policy.ResolveResult
 }
 
-// resolveCurrentPolicyContext resolves the policy from the tool spec and the
-// policy files only, as running gateways are compared and reloaded against it.
+// resolveCurrentPolicyContext resolves the policy from the tool spec, the
+// features it requires and the policy files only, as running gateways are compared and reloaded against it.
 func resolveCurrentPolicyContext(input *CommandInput) (currentPolicyContext, error) {
 	return resolvePolicyContext(input, input.Options.Tool, nil)
 }
@@ -66,12 +66,12 @@ func resolveSessionPolicyContext(input *CommandInput, requireTool bool) (current
 	for _, warning := range featureSelectionWarnings(selection, err) {
 		logx.Warnf("%s", warning.Message)
 	}
-	features, err := selection.sessionFeatures(input.Ctx.Paths, profile)
+	session, err := selection.resolveSession(input.Ctx.Paths, profile)
 	if err != nil {
 		return currentPolicyContext{}, err
 	}
-	session := policy.NewSessionNetworkInputs(profile, features, opts.RunOptions)
-	return resolvePolicyContext(input, opts.Tool, &session)
+	inputs := policy.NewSessionNetworkInputs(profile, session.Features, opts.RunOptions)
+	return resolvePolicyContext(input, opts.Tool, &inputs)
 }
 
 func unknownToolError(paths model.Paths, tool string) error {

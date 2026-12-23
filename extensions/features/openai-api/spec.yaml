@@ -14,10 +14,9 @@ provides: [openai]
 capabilities:
   - type: org.eclipse.enclave/runtime@1
     config:
-      name: openai
-      # Declaration only: tools that talk to the OpenAI API require it, so it
-      # joins their sessions without being selected.
-      defaultEnabled: false
+      name: openai-api
+      # Joins the sessions of the tools that require it, and only those.
+      selectable: false
       credentials:
         sources:
           openai-api-key: { env: [OPENAI_API_KEY] }

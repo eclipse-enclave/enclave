@@ -108,6 +108,18 @@ func resolveUpdateTools(paths model.Paths, opts model.Options) ([]string, error)
 // CLI update. It never starts a container. buildImage commits the agent-update
 // stamps on success, so the automatic update interval resets too.
 func updateToolImage(ctx *AppContext, opts model.Options, host model.Host, project model.Project, tool string) error {
+	// An image whose sessions cannot start is not worth building.
+	profile, err := config.LoadProfile(ctx.Paths, tool)
+	if err != nil {
+		return err
+	}
+	selection, err := resolveFeatureSelection(ctx.Paths, opts.BuildOptions)
+	if err != nil {
+		return err
+	}
+	if _, err := selection.resolveSession(ctx.Paths, profile); err != nil {
+		return err
+	}
 	buildCfg, err := resolveBuildConfig(opts.BuildOptions, tool, project, ctx.Paths.AppRoot)
 	if err != nil {
 		return err

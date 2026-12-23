@@ -44,9 +44,7 @@ func ListProfiles(paths model.Paths) ([]string, error) {
 	return names, nil
 }
 
-// validateAndNormalizeProfile checks profile. required are the features its
-// requires resolve to: a provider may name a credential one of them declares.
-func validateAndNormalizeProfile(profile *model.Profile, required ...model.Extension) error {
+func validateAndNormalizeProfile(profile *model.Profile) error {
 	if profile == nil {
 		return fmt.Errorf("profile is nil")
 	}
@@ -56,20 +54,12 @@ func validateAndNormalizeProfile(profile *model.Profile, required ...model.Exten
 	}
 	profile.Secrets = normalizedSecrets
 
-	secretIDs := map[string]struct{}{}
-	for id := range profile.Secrets {
-		secretIDs[id] = struct{}{}
+	declared := func(id string) bool {
+		_, ok := profile.Secrets[id]
+		// A required feature may declare it. ResolveSession checks that.
+		return ok || len(profile.Requires) != 0
 	}
-	for _, feature := range required {
-		for id := range feature.Secrets {
-			if _, ok := secretIDs[id]; ok {
-				// A session would refuse the same pair when it merges them.
-				return fmt.Errorf("secret %q is declared by the tool and by required feature %q", id, feature.Name)
-			}
-			secretIDs[id] = struct{}{}
-		}
-	}
-	if err := validateAndNormalizeProviderCredentialSecrets(profile.Providers, secretIDs); err != nil {
+	if err := validateAndNormalizeProviderCredentialSecrets(profile.Providers, declared); err != nil {
 		return err
 	}
 	if err := validateProfileQEMUMemory(profile); err != nil {

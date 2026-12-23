@@ -31,9 +31,9 @@ var builtinSpecKinds = []struct {
 // providerFeatures are the declaration-only features that hold a provider's
 // API key and its hosts. They are new in v3 and have no v1 original.
 var providerFeatures = map[string]string{
-	"anthropic": "anthropic-api-key",
-	"openai":    "openai-api-key",
-	"gemini":    "gemini-api-key",
+	"anthropic-api": "anthropic-api-key",
+	"openai-api":    "openai-api-key",
+	"gemini-api":    "gemini-api-key",
 }
 
 // requireProviders are the tools whose provider declarations moved into
@@ -42,11 +42,11 @@ var providerFeatures = map[string]string{
 // TestRequiredProviderFeaturesRestoreTheV1Declarations compares them together
 // with their features.
 var requireProviders = map[string][]string{
-	"claude":     {"anthropic"},
-	"theia":      {"anthropic", "openai", "gemini"},
-	"theia-next": {"anthropic", "openai", "gemini"},
-	"opencode":   {"anthropic", "openai", "gemini"},
-	"pi":         {"anthropic", "openai", "gemini"},
+	"claude":     {"anthropic-api"},
+	"theia":      {"anthropic-api", "openai-api", "gemini-api"},
+	"theia-next": {"anthropic-api", "openai-api", "gemini-api"},
+	"opencode":   {"anthropic-api", "openai-api", "gemini-api"},
+	"pi":         {"anthropic-api", "openai-api", "gemini-api"},
 }
 
 // builtinSpecNames lists the built-ins under root that have a v1 original and

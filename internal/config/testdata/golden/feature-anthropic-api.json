@@ -1,11 +1,12 @@
 {
   "type": "mixin",
-  "name": "anthropic",
+  "name": "anthropic-api",
   "display_name": "Anthropic API",
   "description": "Anthropic API key and the hosts it is released to",
   "provides": [
     "anthropic"
   ],
+  "required_only": true,
   "priority": 100,
   "secrets": {
     "anthropic-api-key": {

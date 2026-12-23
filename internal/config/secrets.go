@@ -101,7 +101,7 @@ func normalizeSecretPlaceholder(rawID string, cfg *model.SecretPlaceholderConfig
 	return &cloned, nil
 }
 
-func validateAndNormalizeProviderCredentialSecrets(providers []model.ProviderConfig, secretIDs map[string]struct{}) error {
+func validateAndNormalizeProviderCredentialSecrets(providers []model.ProviderConfig, declared func(id string) bool) error {
 	for i := range providers {
 		label := fmt.Sprintf("providers[%d]", i)
 		if name := strings.TrimSpace(providers[i].Name); name != "" {
@@ -115,7 +115,7 @@ func validateAndNormalizeProviderCredentialSecrets(providers []model.ProviderCon
 			if id == "" {
 				return fmt.Errorf("%s: credential_secrets contains an empty secret ID", label)
 			}
-			if _, ok := secretIDs[id]; !ok {
+			if !declared(id) {
 				return fmt.Errorf("%s: credential secret %q is not declared in secrets", label, id)
 			}
 			if _, ok := seen[id]; ok {

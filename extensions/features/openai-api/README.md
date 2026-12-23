@@ -1,4 +1,4 @@
-# openai
+# openai-api
 
 Declares the OpenAI API key (`OPENAI_API_KEY`) and the hosts it is released
 to (`api.openai.com` and `*.openai.com`). It installs nothing.

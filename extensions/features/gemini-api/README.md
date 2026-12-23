@@ -1,4 +1,4 @@
-# gemini
+# gemini-api
 
 Declares the Gemini API key (`GEMINI_API_KEY`) and the host it is released
 to (`generativelanguage.googleapis.com`). It installs nothing.

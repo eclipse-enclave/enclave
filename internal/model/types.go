@@ -257,8 +257,8 @@ func ResolveMemoryScope(scope string) string {
 type Profile struct {
 	Name string `json:"name"`
 	// Requires lists the kit references of a v3 descriptor's requires. Each
-	// is resolved to the one feature that provides it, which then joins
-	// every session of the tool whatever the user's feature selection is.
+	// session resolves them to features, which join it whatever the user's
+	// feature selection is.
 	Requires            []string                `json:"requires,omitempty"`
 	Command             string                  `json:"command"`
 	ContinueArgs        []string                `json:"continue_args,omitempty"`
@@ -475,7 +475,10 @@ type Extension struct {
 	DefaultEnabled      bool     `json:"default_enabled,omitempty"`
 	// Provides lists the kit references of a v3 descriptor's provides: the
 	// names a tool's requires can resolve to this feature.
-	Provides        []string                `json:"provides,omitempty"`
+	Provides []string `json:"provides,omitempty"`
+	// RequiredOnly marks a feature that users cannot select (selectable: false
+	// in its spec). It only joins sessions of tools that require it.
+	RequiredOnly    bool                    `json:"required_only,omitempty"`
 	DefaultIncluded bool                    `json:"default_included,omitempty"`
 	Priority        int                     `json:"priority,omitempty"`
 	ConfigDir       string                  `json:"config_dir,omitempty"`

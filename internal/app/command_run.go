@@ -105,6 +105,18 @@ func runExecutionCommand(input *CommandInput) int {
 		}
 	}
 
+	selection, provenance := sessionFeaturesAndProvenance(input, opts, profile)
+	// exec enters a container whose features are settled. For a new session,
+	// this comes before the image build, which can take minutes.
+	var session config.Session
+	if isRunAction(input.Action) {
+		session, err = selection.resolveSession(input.Ctx.Paths, profile)
+		if err != nil {
+			logx.Errorf("%v", err)
+			return 1
+		}
+	}
+
 	resolvedBuildConfig, code := ensureRuntimeImage(input, opts, buildCfg, host, profile)
 	if code != 0 {
 		return code
@@ -116,12 +128,6 @@ func runExecutionCommand(input *CommandInput) int {
 	var devcontainerConfig *model.DevcontainerConfig
 	if resolvedBuildConfig.Devcontainer != nil {
 		devcontainerConfig = &resolvedBuildConfig.Devcontainer.RuntimeConfig
-	}
-	features, provenance := sessionFeaturesAndProvenance(input, opts, profile)
-	sessionFeatures, err := features.sessionFeatures(input.Ctx.Paths, profile)
-	if err != nil {
-		logx.Errorf("%v", err)
-		return 1
 	}
 	runner := runtime.New(model.RuntimeConfig{
 		Paths:                 input.Ctx.Paths,
@@ -138,7 +144,7 @@ func runExecutionCommand(input *CommandInput) int {
 		ValidatedReadonlyDirs: validatedReadonlyDirs,
 		CLIPassEnv:            cliPassEnvKeys(input.CLIOptions),
 		YoloEnabled:           yoloEnabled,
-		Features:              sessionFeatures,
+		Features:              session.Features,
 		Provenance:            provenance,
 		UserCommandMount:      input.UserCommandMount,
 	})

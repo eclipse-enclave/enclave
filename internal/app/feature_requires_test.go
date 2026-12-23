@@ -30,14 +30,15 @@ func writeRequiresSpec(t *testing.T, root string, name string, spec string) {
 
 func requiresFeatureSpec(name string, extra string) string {
 	return "schemaVersion: \"3\"\nkind: mixin\nprovides: [" + name + "-api]\ncapabilities:\n" +
-		"  - type: org.eclipse.enclave/runtime@1\n    config:\n      name: " + name + "\n      defaultEnabled: false\n" + extra
+		"  - type: org.eclipse.enclave/runtime@1\n    config:\n      name: " + name + "\n" + extra
 }
 
-func TestSessionFeaturesAddsRequiredFeatures(t *testing.T) {
+func TestResolveSessionAddsRequiredFeatures(t *testing.T) {
 	paths := model.Paths{FeaturesDir: t.TempDir()}
-	writeRequiresSpec(t, paths.FeaturesDir, "llm", requiresFeatureSpec("llm", ""))
-	writeRequiresSpec(t, paths.FeaturesDir, "heavy", requiresFeatureSpec("heavy", "      aptPackages: [jq]\n"))
-	writeRequiresSpec(t, paths.FeaturesDir, "other", requiresFeatureSpec("other", ""))
+	writeRequiresSpec(t, paths.FeaturesDir, "llm", requiresFeatureSpec("llm", "      selectable: false\n"))
+	writeRequiresSpec(t, paths.FeaturesDir, "heavy", requiresFeatureSpec("heavy", "      defaultEnabled: false\n      aptPackages: [jq]\n"))
+	writeRequiresSpec(t, paths.FeaturesDir, "hidden", requiresFeatureSpec("hidden", "      selectable: false\n      aptPackages: [jq]\n"))
+	writeRequiresSpec(t, paths.FeaturesDir, "other", requiresFeatureSpec("other", "      selectable: false\n"))
 
 	for name, tc := range map[string]struct {
 		build    model.BuildOptions
@@ -54,6 +55,7 @@ func TestSessionFeaturesAddsRequiredFeatures(t *testing.T) {
 		"all plus requirement":    {model.BuildOptions{Features: []string{"all"}}, []string{"llm-api"}, []string{"heavy", "llm"}, ""},
 		"build steps, unselected": {model.BuildOptions{}, []string{"heavy-api"}, nil, "has build steps and is not selected"},
 		"build steps, selected":   {model.BuildOptions{Features: []string{"heavy"}}, []string{"heavy-api"}, []string{"heavy"}, ""},
+		"build steps, hidden":     {model.BuildOptions{}, []string{"hidden-api"}, nil, "not supported yet"},
 		"no provider":             {model.BuildOptions{}, []string{"missing"}, nil, "no installed feature provides"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -61,7 +63,7 @@ func TestSessionFeaturesAddsRequiredFeatures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			features, err := selection.sessionFeatures(paths, model.Profile{Name: "demo", Requires: tc.requires})
+			session, err := selection.resolveSession(paths, model.Profile{Name: "demo", Requires: tc.requires})
 			if tc.err != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.err) {
 					t.Fatalf("want error containing %q, got %v", tc.err, err)
@@ -71,7 +73,7 @@ func TestSessionFeaturesAddsRequiredFeatures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := featureNameList(features); !reflect.DeepEqual(got, append([]string{}, tc.want...)) {
+			if got := featureNameList(session.Features); !reflect.DeepEqual(got, append([]string{}, tc.want...)) {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 			// The selection itself, and so the recorded provenance, is the user's.
@@ -86,7 +88,7 @@ func TestSessionFeaturesAddsRequiredFeatures(t *testing.T) {
 
 func TestProviderFeatureSelection(t *testing.T) {
 	paths := model.Paths{FeaturesDir: t.TempDir()}
-	writeRequiresSpec(t, paths.FeaturesDir, "llm", requiresFeatureSpec("llm", ""))
+	writeRequiresSpec(t, paths.FeaturesDir, "llm", requiresFeatureSpec("llm", "      selectable: false\n"))
 	for _, request := range []string{"llm", "+llm", "-llm", "all"} {
 		t.Run(request, func(t *testing.T) {
 			opts := model.Options{BuildOptions: model.BuildOptions{Features: []string{request}}}
@@ -106,8 +108,8 @@ func TestProviderFeatureSelection(t *testing.T) {
 
 func TestRunFeaturesMarksProviderFeatures(t *testing.T) {
 	paths := model.Paths{FeaturesDir: t.TempDir()}
-	writeRequiresSpec(t, paths.FeaturesDir, "llm", requiresFeatureSpec("llm", ""))
-	writeRequiresSpec(t, paths.FeaturesDir, "heavy", requiresFeatureSpec("heavy", "      aptPackages: [jq]\n"))
+	writeRequiresSpec(t, paths.FeaturesDir, "llm", requiresFeatureSpec("llm", "      selectable: false\n"))
+	writeRequiresSpec(t, paths.FeaturesDir, "heavy", requiresFeatureSpec("heavy", "      defaultEnabled: false\n      aptPackages: [jq]\n"))
 	for _, selection := range [][]string{nil, {"all"}, {"+llm"}} {
 		opts := config.DefaultOptions()
 		opts.Features = selection
@@ -117,7 +119,7 @@ func TestRunFeaturesMarksProviderFeatures(t *testing.T) {
 			t.Fatalf("%v: listing lacks %q:\n%s", selection, want, text)
 		}
 		if strings.Contains(text, "- heavy") {
-			t.Fatalf("%v: a feature with build steps is selectable:\n%s", selection, text)
+			t.Fatalf("%v: a selectable feature is listed as required only:\n%s", selection, text)
 		}
 	}
 }

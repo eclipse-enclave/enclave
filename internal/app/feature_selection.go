@@ -162,7 +162,7 @@ func resolveFeatureSelection(paths model.Paths, build model.BuildOptions) (featu
 	if err != nil {
 		return featureSelection{}, err
 	}
-	selected, err := selectBuildFeatures(paths, allFeatures, build)
+	selected, err := selectBuildFeatures(allFeatures, build)
 	if err != nil {
 		return featureSelection{}, err
 	}
@@ -186,35 +186,30 @@ func resolveFeatureSelection(paths model.Paths, build model.BuildOptions) (featu
 	return selection, nil
 }
 
-// sessionFeatures returns the features of a session of profile: the enabled
-// ones, then the features profile requires that the selection leaves out.
-// A requirement holds under --slim and against a "-name" directive, because
-// the tool's own declarations depend on it.
+// resolveSession resolves a session of profile with the enabled features. A
+// requirement holds under --slim and against a "-name" directive, because the
+// tool's own declarations depend on it.
 //
-// A required feature outside the selection is not in the image, so it may
+// A feature that only the tool's requires add is not in the image, so it may
 // only declare: one with build steps is refused until the build resolves
 // requirements too.
-func (s featureSelection) sessionFeatures(paths model.Paths, profile model.Profile) ([]model.Extension, error) {
-	required, err := config.RequiredFeatures(paths, profile)
+func (s featureSelection) resolveSession(paths model.Paths, profile model.Profile) (config.Session, error) {
+	session, err := config.ResolveSession(paths, profile, s.enabled)
 	if err != nil {
-		return nil, err
+		return config.Session{}, err
 	}
-	features := append([]model.Extension(nil), s.enabled...)
-	enabled := make(map[string]bool, len(s.enabled))
-	for _, feature := range s.enabled {
-		enabled[feature.Name] = true
-	}
-	for _, feature := range required {
-		if enabled[feature.Name] {
+	for _, feature := range session.Features {
+		if hasFeature(s.enabled, feature.Name) || !config.FeatureHasBuildSteps(paths, feature) {
 			continue
 		}
-		if config.FeatureHasBuildSteps(paths, feature) {
-			return nil, fmt.Errorf("tool %q requires feature %q, which has build steps and is not selected; add it with --features +%s",
-				profile.Name, feature.Name, feature.Name)
+		if feature.RequiredOnly {
+			return config.Session{}, fmt.Errorf("tool %q requires feature %q, which has build steps; with selectable: false this is not supported yet",
+				profile.Name, feature.Name)
 		}
-		features = append(features, feature)
+		return config.Session{}, fmt.Errorf("tool %q requires feature %q, which has build steps and is not selected; add it with --features +%s",
+			profile.Name, feature.Name, feature.Name)
 	}
-	return features, nil
+	return session, nil
 }
 
 // featureSelectionWarnings describes why a selection resolved with err is
@@ -243,8 +238,8 @@ func (s featureSelection) enabledNames() []string {
 
 // selectBuildFeatures resolves the selection among the features a user can
 // select. Naming another one is an error; removing it is a no-op.
-func selectBuildFeatures(paths model.Paths, features []model.Extension, build model.BuildOptions) ([]string, error) {
-	selectable := config.SelectableFeatures(paths, features)
+func selectBuildFeatures(features []model.Extension, build model.BuildOptions) ([]string, error) {
+	selectable := config.SelectableFeatures(features)
 	for _, raw := range build.Features {
 		name := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), "+"))
 		if hasFeature(features, name) && !hasFeature(selectable, name) {

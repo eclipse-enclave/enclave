@@ -8,7 +8,7 @@ key in each map. For how users supply credentials, see
 [Authentication and secrets](../auth.md).
 
 The Claude Code tool, written as one `schemaVersion: "1"` spec (the built-in
-one takes the API key from the `anthropic` feature, see
+one takes the API key from the `anthropic-api` feature, see
 [Sandbox kit spec v3](spec-reference.md#sandbox-kit-spec-v3)):
 
 ```yaml

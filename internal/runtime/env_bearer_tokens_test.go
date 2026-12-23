@@ -27,19 +27,15 @@ func bearerTokenRuntime(t *testing.T, tool string) *Runtime {
 		t.Fatal(err)
 	}
 	// The features the tool requires are part of each of its sessions.
-	required, err := config.RequiredFeatures(paths, profile)
+	session, err := config.ResolveSession(paths, profile, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	envVars := profile.DeclaredSecretEnvVars()
-	for _, feature := range required {
-		envVars = append(envVars, feature.DeclaredSecretEnvVars()...)
-	}
-	for _, env := range envVars {
+	for _, env := range model.SecretEnvVars(session.ToolSecrets()) {
 		t.Setenv(env, "")
 	}
 	r := runtimeWithProfile(t, profile)
-	r.features = required
+	r.features = session.Features
 	return r
 }
 

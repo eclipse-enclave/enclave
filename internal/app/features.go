@@ -37,7 +37,7 @@ func runFeatures(ctx *AppContext, req *extinstall.Request, opts model.Options, s
 	if !validated {
 		logx.Warnf("A run with these options would fail: %v", err)
 	}
-	selectable := config.SelectableFeatures(ctx.Paths, features)
+	selectable := config.SelectableFeatures(features)
 	enabled := make(map[string]bool)
 	if !featuresDisabled(run.BuildOptions) {
 		for _, name := range selectFeatures(selectable, run.BuildOptions) {

@@ -14,10 +14,9 @@ provides: [gemini]
 capabilities:
   - type: org.eclipse.enclave/runtime@1
     config:
-      name: gemini
-      # Declaration only: tools that talk to the Gemini API require it, so it
-      # joins their sessions without being selected.
-      defaultEnabled: false
+      name: gemini-api
+      # Joins the sessions of the tools that require it, and only those.
+      selectable: false
   - type: com.docker.sandbox/credential@1
     optional: true
     config:

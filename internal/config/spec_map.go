@@ -458,6 +458,11 @@ func specToExtension(doc specDocument) (model.Extension, extensionManifestState)
 	if state.DefaultEnabledSet {
 		ext.DefaultEnabled = *doc.DefaultEnabled
 	}
+	if doc.Selectable != nil && !*doc.Selectable {
+		ext.RequiredOnly = true
+		// The mixin default is true, which would contradict it.
+		state.DefaultEnabledSet = true
+	}
 	if state.DefaultIncludedSet {
 		ext.DefaultIncluded = *doc.DefaultIncluded
 	}

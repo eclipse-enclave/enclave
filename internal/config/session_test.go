@@ -9,11 +9,11 @@ package config
 
 import (
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,31 +39,65 @@ func TestDecodeV3SpecReadsKitReferences(t *testing.T) {
 	}
 }
 
-func TestResolveRequiredFeatures(t *testing.T) {
+func TestResolveSession(t *testing.T) {
 	features := []model.Extension{
 		{Name: "one", Provides: []string{"llm", "llm-api@2.1"}},
 		{Name: "two", Provides: []string{"other", "shared"}},
-		{Name: "three", Provides: []string{"shared"}},
+		{Name: "three", Provides: []string{"shared", "side"}},
+		{Name: "hidden", Provides: []string{"shared"}, RequiredOnly: true},
+		{Name: "old", Provides: []string{"tool@1"}},
+		{Name: "new", Provides: []string{"tool@2"}},
+		{Name: "lock-a", Provides: []string{"lock"}, RequiredOnly: true},
+		{Name: "lock-b", Provides: []string{"lock"}, RequiredOnly: true},
 		{Name: "plain"},
+		{Name: "key", Secrets: map[string]model.SecretConfig{"key": {EnvVars: []string{"KEY"}}}},
+		{Name: "same-id", Secrets: map[string]model.SecretConfig{"key": {EnvVars: []string{"OTHER"}}}},
+		{Name: "same-env", Secrets: map[string]model.SecretConfig{"other": {EnvVars: []string{"KEY"}}}},
+		{Name: "tool-env", Secrets: map[string]model.SecretConfig{"mine": {EnvVars: []string{"TOOL_KEY"}}}},
 	}
 	for name, tc := range map[string]struct {
 		requires []string
+		selected []string
 		want     []string
 		err      string
 	}{
-		"none":                          {nil, nil, ""},
-		"by name":                       {[]string{"other", "llm"}, []string{"two", "one"}, ""},
-		"one feature twice":             {[]string{"llm", "llm-api"}, []string{"one"}, ""},
-		"constraint met":                {[]string{"llm-api >= 2.0"}, []string{"one"}, ""},
-		"constraint unmet":              {[]string{"llm-api >= 3"}, nil, "do not satisfy: one (llm-api@2.1)"},
-		"unversioned provider":          {[]string{"llm >= 1"}, nil, "do not satisfy"},
-		"no provider":                   {[]string{"missing"}, nil, "no installed feature provides"},
-		"feature name is not a provide": {[]string{"plain"}, nil, "no installed feature provides"},
-		"two providers":                 {[]string{"shared"}, nil, "more than one feature provides: two, three"},
-		"malformed":                     {[]string{"llm >="}, nil, "requires entry"},
+		"none":                            {nil, nil, nil, ""},
+		"selection only":                  {nil, []string{"plain", "one"}, []string{"plain", "one"}, ""},
+		"by name":                         {[]string{"other", "llm"}, nil, []string{"two", "one"}, ""},
+		"after the selection":             {[]string{"llm"}, []string{"plain"}, []string{"plain", "one"}, ""},
+		"one feature twice":               {[]string{"llm", "llm-api"}, nil, []string{"one"}, ""},
+		"constraint met":                  {[]string{"llm-api >= 2.0"}, nil, []string{"one"}, ""},
+		"constraint unmet":                {[]string{"llm-api >= 3"}, nil, nil, "installed providers do not satisfy: one (llm-api@2.1)"},
+		"unversioned provider":            {[]string{"llm >= 1"}, nil, nil, "do not satisfy"},
+		"constraint decides":              {[]string{"tool >= 2"}, nil, []string{"new"}, ""},
+		"no provider":                     {[]string{"missing"}, nil, nil, "no installed feature provides"},
+		"feature name is not a provide":   {[]string{"plain"}, nil, nil, "no installed feature provides"},
+		"several installed":               {[]string{"shared"}, nil, nil, "provides: two, three, hidden; select one with --features +two or --features +three"},
+		"several, none selectable":        {[]string{"lock"}, nil, nil, "remove all but one"},
+		"selected one wins":               {[]string{"shared"}, []string{"three"}, []string{"three"}, ""},
+		"selected one in a wrong version": {[]string{"tool >= 2"}, []string{"old"}, nil, "selected feature does not satisfy: old (tool@1)"},
+		"two selected providers":          {nil, []string{"two", "three"}, nil, `features "two" and "three" both provide "shared"`},
+		"added one repeats a name":        {[]string{"side"}, []string{"two"}, nil, `features "two" and "three" both provide "shared"`},
+		"malformed":                       {[]string{"llm >="}, nil, nil, "requires entry"},
+		"credential id twice":             {nil, []string{"key", "same-id"}, nil, `secret "key" is declared by both feature "key" and feature "same-id"`},
+		"variable twice":                  {nil, []string{"key", "same-env"}, nil, `env var "KEY" is declared by both feature "key" and feature "same-env"`},
+		"variable of the tool":            {nil, []string{"tool-env"}, nil, `env var "TOOL_KEY" is declared by both tool "demo" and feature "tool-env"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := ResolveRequiredFeatures(model.Profile{Name: "demo", Requires: tc.requires}, features)
+			var selected []model.Extension
+			for _, wanted := range tc.selected {
+				for _, feature := range features {
+					if feature.Name == wanted {
+						selected = append(selected, feature)
+					}
+				}
+			}
+			profile := model.Profile{
+				Name:     "demo",
+				Requires: tc.requires,
+				Secrets:  map[string]model.SecretConfig{"tool-key": {EnvVars: []string{"TOOL_KEY"}}},
+			}
+			got, err := resolveSession(model.Paths{}, profile, selected, features)
 			if tc.err != "" {
 				if err == nil || !strings.Contains(err.Error(), tc.err) {
 					t.Fatalf("want error containing %q, got %v", tc.err, err)
@@ -73,12 +107,104 @@ func TestResolveRequiredFeatures(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var names []string
-			for _, feature := range got {
-				names = append(names, feature.Name)
-			}
-			if !reflect.DeepEqual(names, tc.want) {
+			if names := featureNames(got.Features); !slices.Equal(names, tc.want) {
 				t.Fatalf("got %v, want %v", names, tc.want)
+			}
+		})
+	}
+}
+
+func TestToolSecretsLeavesOutSelectedFeatures(t *testing.T) {
+	secret := func(id string) map[string]model.SecretConfig {
+		return map[string]model.SecretConfig{id: {EnvVars: []string{strings.ToUpper(id)}}}
+	}
+	features := []model.Extension{
+		{Name: "extra", Secrets: secret("extra")},
+		{Name: "llm", Provides: []string{"llm"}, Secrets: secret("llm")},
+	}
+	profile := model.Profile{Name: "demo", Requires: []string{"llm"}, Secrets: secret("own")}
+	for _, selected := range [][]model.Extension{features[:1], features} {
+		session, err := resolveSession(model.Paths{}, profile, selected, features)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := model.SecretEnvVars(session.ToolSecrets()); !slices.Equal(got, []string{"LLM", "OWN"}) {
+			t.Fatalf("tool credentials = %v", got)
+		}
+	}
+	if len(profile.Secrets) != 1 {
+		t.Fatalf("the profile was changed: %v", profile.Secrets)
+	}
+}
+
+// Without the session's selection, a provider that is enabled by default wins,
+// and conflicts among the default features are not this caller's concern.
+func TestRequiredFeaturesAssumesTheDefaultSelection(t *testing.T) {
+	paths := model.Paths{FeaturesDir: t.TempDir()}
+	writeSpec(t, paths.FeaturesDir, "llm", strings.Replace(llmFeatureSpec, "      name: llm\n", "      name: llm\n      selectable: false\n", 1))
+	profile := model.Profile{Name: "demo", Requires: []string{"llm"}}
+	check := func(want string) {
+		t.Helper()
+		required, err := RequiredFeatures(paths, profile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if names := featureNames(required); !slices.Equal(names, []string{want}) {
+			t.Fatalf("required = %v, want %s", names, want)
+		}
+	}
+	check("llm")
+	writeSpec(t, paths.FeaturesDir, "mine", strings.Replace(llmFeatureSpec, "name: llm\n", "name: mine\n", 1))
+	writeSpec(t, paths.FeaturesDir, "same-key", "schemaVersion: \"1\"\nkind: mixin\nname: same-key\ncredentials:\n  sources:\n    llm-key: { env: [LLM_KEY] }\n")
+	check("mine")
+}
+
+func TestMissingProviderNamesTheReplacingUserFeature(t *testing.T) {
+	paths := model.Paths{ToolsDir: t.TempDir(), FeaturesDir: t.TempDir(), UserFeaturesDir: t.TempDir()}
+	writeSpec(t, paths.FeaturesDir, "llm", llmFeatureSpec)
+	profile := model.Profile{Name: "demo", Requires: []string{"llm"}}
+	if _, err := ResolveSession(paths, profile, nil); err != nil {
+		t.Fatal(err)
+	}
+	writeSpec(t, paths.UserFeaturesDir, "llm", "schemaVersion: \"1\"\nkind: mixin\nname: llm\n")
+	_, err := ResolveSession(paths, profile, nil)
+	if err == nil || !strings.Contains(err.Error(), filepath.Join(paths.UserFeaturesDir, "llm")) {
+		t.Fatalf("want the replacing directory named, got %v", err)
+	}
+}
+
+func TestSelectableIsReadFromTheSpec(t *testing.T) {
+	paths := model.Paths{FeaturesDir: t.TempDir()}
+	spec := func(extra string) string {
+		return strings.Replace(llmFeatureSpec, "      name: llm\n", "      name: llm\n"+extra, 1)
+	}
+	for name, tc := range map[string]struct {
+		spec       string
+		selectable bool
+		enabled    bool
+		err        string
+	}{
+		"default":                {spec(""), true, true, ""},
+		"true":                   {spec("      selectable: true\n"), true, true, ""},
+		"false":                  {spec("      selectable: false\n"), false, false, ""},
+		"false, on by default":   {spec("      selectable: false\n      defaultEnabled: true\n"), false, false, "cannot be combined"},
+		"false without provides": {strings.Replace(spec("      selectable: false\n"), "provides: [llm]\n", "", 1), false, false, "needs provides"},
+		"false in v1":            {"schemaVersion: \"1\"\nkind: mixin\nname: llm\nselectable: false\n", false, false, "needs provides"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			writeSpec(t, paths.FeaturesDir, "llm", tc.spec)
+			feature, err := LoadFeatureExtension(paths, "llm")
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.err) {
+					t.Fatalf("want error containing %q, got %v", tc.err, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := len(SelectableFeatures([]model.Extension{feature})) == 1; got != tc.selectable || feature.DefaultEnabled != tc.enabled {
+				t.Fatalf("selectable = %v, enabled = %v", got, feature.DefaultEnabled)
 			}
 		})
 	}
@@ -106,25 +232,30 @@ const (
 func TestProviderValidationSeesRequiredFeatureCredentials(t *testing.T) {
 	ownKey := "      credentials:\n        sources:\n          llm-key: { env: [OTHER_KEY] }\n"
 	for name, tc := range map[string]struct {
-		requires, credentials string
-		feature               bool
-		err                   string
+		requires, credentials, feature string
+		loadErr, sessionErr            string
 	}{
-		"required feature declares it": {"requires: [llm]\n", "", true, ""},
-		"not required":                 {"", "", true, `credential secret "llm-key" is not declared`},
-		"provider missing":             {"requires: [llm]\n", "", false, "no installed feature provides"},
-		"declared twice":               {"requires: [llm]\n", ownKey, true, `declared by the tool and by required feature "llm"`},
+		"required feature declares it": {"requires: [llm]\n", "", llmFeatureSpec, "", ""},
+		"not required":                 {"", "", llmFeatureSpec, `credential secret "llm-key" is not declared`, ""},
+		"provider missing":             {"requires: [llm]\n", "", "", "", "no installed feature provides"},
+		"declared twice":               {"requires: [llm]\n", ownKey, llmFeatureSpec, "", `declared by both tool "demo" and feature "llm"`},
+		"required feature lacks it":    {"requires: [llm]\n", "", strings.Replace(llmFeatureSpec, "llm-key:", "other:", 1), "", `provider "llm" names credential "llm-key"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			paths := model.Paths{ToolsDir: t.TempDir(), FeaturesDir: t.TempDir()}
 			writeSpec(t, paths.ToolsDir, "demo", strings.Replace(strings.Replace(llmToolSpec, "%s", tc.requires, 1), "%s", tc.credentials, 1))
-			if tc.feature {
-				writeSpec(t, paths.FeaturesDir, "llm", llmFeatureSpec)
+			if tc.feature != "" {
+				writeSpec(t, paths.FeaturesDir, "llm", tc.feature)
 			}
 			profile, err := LoadProfile(paths, "demo")
-			if tc.err != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.err) {
-					t.Fatalf("want error containing %q, got %v", tc.err, err)
+			if err == nil && tc.loadErr == "" {
+				_, err = ResolveSession(paths, profile, nil)
+			} else if tc.loadErr == "" {
+				t.Fatalf("loading the tool failed: %v", err)
+			}
+			if want := tc.loadErr + tc.sessionErr; want != "" {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("want error containing %q, got %v", want, err)
 				}
 				return
 			}
@@ -154,20 +285,16 @@ func TestRequiredProviderFeaturesRestoreTheV1Declarations(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			required, err := RequiredFeatures(builtin, current)
+			session, err := ResolveSession(builtin, current, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			var names []string
-			merged := maps.Clone(current.Secrets)
-			if merged == nil {
-				merged = map[string]model.SecretConfig{}
-			}
-			for _, feature := range required {
+			for _, feature := range session.Features {
 				names = append(names, feature.Name)
 				secret := providerFeatures[feature.Name]
-				if feature.DefaultEnabled {
-					t.Fatalf("feature %s is enabled by default", feature.Name)
+				if feature.DefaultEnabled || !feature.RequiredOnly {
+					t.Fatalf("feature %s can be selected", feature.Name)
 				}
 				if _, ok := current.Secrets[secret]; ok {
 					t.Fatalf("the tool still declares %s", secret)
@@ -178,12 +305,11 @@ func TestRequiredProviderFeaturesRestoreTheV1Declarations(t *testing.T) {
 				if len(feature.AllowedDomains) != 0 || len(feature.EnvVariables) != 0 || len(feature.AptPackages) != 0 {
 					t.Fatalf("the feature declares more than the credential: %+v", feature)
 				}
-				maps.Copy(merged, feature.Secrets)
 			}
 			if !reflect.DeepEqual(names, want) {
 				t.Fatalf("required features = %v, want %v", names, want)
 			}
-			if !reflect.DeepEqual(merged, previous.Secrets) {
+			if merged := session.ToolSecrets(); !reflect.DeepEqual(merged, previous.Secrets) {
 				t.Fatalf("session secrets differ:\n got %+v\nwant %+v", merged, previous.Secrets)
 			}
 			current.Secrets, previous.Secrets, current.Requires = nil, nil, nil

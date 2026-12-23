@@ -1,11 +1,12 @@
 {
   "type": "mixin",
-  "name": "openai",
+  "name": "openai-api",
   "display_name": "OpenAI API",
   "description": "OpenAI API key and the hosts it is released to",
   "provides": [
     "openai"
   ],
+  "required_only": true,
   "priority": 100,
   "secrets": {
     "openai-api-key": {

@@ -112,7 +112,7 @@ func registerCompletions(rootCmd *cobra.Command) error {
 		if err != nil {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
-		exts = config.SelectableFeatures(paths, exts)
+		exts = config.SelectableFeatures(exts)
 		names := make([]string, len(exts))
 		for i, ext := range exts {
 			names[i] = ext.Name

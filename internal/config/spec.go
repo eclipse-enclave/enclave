@@ -66,6 +66,7 @@ type specDocument struct {
 	NeedsRoot          bool     `json:"needsRoot,omitempty"`
 	FailOnInstallError *bool    `json:"failOnInstallError,omitempty"`
 	DefaultEnabled     *bool    `json:"defaultEnabled,omitempty"`  // mixin-only
+	Selectable         *bool    `json:"selectable,omitempty"`      // mixin-only
 	DefaultIncluded    *bool    `json:"defaultIncluded,omitempty"` // tool-only
 
 	// mixin enclave-native auth (features that carry credentials, e.g. github-cli)

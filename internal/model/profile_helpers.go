@@ -19,15 +19,9 @@ func (p Profile) OpensIDE() bool {
 	return p.PostStart != nil && strings.TrimSpace(p.PostStart.OpenIDE) != ""
 }
 
-func (p Profile) DeclaredSecretEnvVars() []string {
-	return collectSecretEnvVars(p.Secrets)
-}
-
-func (e Extension) DeclaredSecretEnvVars() []string {
-	return collectSecretEnvVars(e.Secrets)
-}
-
-func collectSecretEnvVars(secrets map[string]SecretConfig) []string {
+// SecretEnvVars returns the environment variables that secrets declare, sorted
+// by secret id.
+func SecretEnvVars(secrets map[string]SecretConfig) []string {
 	var vars []string
 	ids := make([]string, 0, len(secrets))
 	for id := range secrets {

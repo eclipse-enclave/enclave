@@ -13,7 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"enclave/internal/config"
 	"enclave/internal/model"
+	"enclave/internal/util"
 )
 
 // stubHostPorts marks the given host ports as held for the test's duration.
@@ -173,5 +175,27 @@ func TestWarnPostStartInteractiveMentionsCallbackPortsInShell(t *testing.T) {
 		if got := strings.Contains(stderr, "do not publish theia callback ports"); got != shell {
 			t.Fatalf("shell=%v: callback port warning = %v, stderr %q", shell, got, stderr)
 		}
+	}
+}
+
+func TestApplyCallbackPortsTreatsLockedPortsAsTaken(t *testing.T) {
+	stubHostPorts(t)
+	r := theiaCallbackRuntime(t, model.RunOptions{})
+	// Another starting session holds the locks of both declared ports.
+	for _, port := range []string{"1455", "28932"} {
+		release, ok, err := util.TryAcquireFileLock(config.HostPortHintLockPath(r.host.Home, port))
+		if err != nil || !ok {
+			t.Fatalf("lock %s: ok=%v err=%v", port, ok, err)
+		}
+		t.Cleanup(release)
+	}
+
+	r.applyCallbackPorts()
+
+	if portListHas(r.run.Ports, "1455") || portListHas(r.run.Ports, "28932") {
+		t.Fatalf("expected locked ports to be treated as taken, got %v", r.run.Ports)
+	}
+	if want := []string{"THEIA_MCP_OAUTH_CALLBACK_PORT=28933"}; !reflect.DeepEqual(r.callbackPortEnv, want) {
+		t.Fatalf("env = %v, want %v", r.callbackPortEnv, want)
 	}
 }

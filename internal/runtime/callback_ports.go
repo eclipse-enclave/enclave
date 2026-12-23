@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strconv"
 
+	"enclave/internal/config"
 	"enclave/internal/logx"
 	"enclave/internal/model"
 	"enclave/internal/util"
@@ -51,7 +52,9 @@ func (r *Runtime) applyCallbackPorts() {
 // nextFree entry then tries the following CallbackPortSearchRange ports, which
 // the tool learns through its portEnv. Each candidate takes the port hint lock
 // as automatic OAuth port hints do, so sessions starting at the same time do
-// not pick the same port.
+// not pick the same port. A port whose lock another starting session holds
+// counts as taken: waiting for it could deadlock with a session that declares
+// the same ports in another order.
 func (r *Runtime) publishCallbackPort(cfg model.CallbackPortConfig) (string, bool) {
 	declared := strconv.Itoa(cfg.Port)
 	if _, _, exact := util.PortMappingState(r.run.Ports, declared); exact {
@@ -69,7 +72,13 @@ func (r *Runtime) publishCallbackPort(cfg model.CallbackPortConfig) (string, boo
 		if hasHost, hasContainer, _ := util.PortMappingState(r.run.Ports, port); hasHost || hasContainer {
 			continue
 		}
-		release := r.acquirePortHintLock(port)
+		release, ok := r.tryPortHintLock(port)
+		if !ok {
+			if candidate == cfg.Port {
+				reason = "another session that is starting is about to publish it"
+			}
+			continue
+		}
 		holder, err := hostPortHolder(util.DefaultPortHostIP, port)
 		if err == nil && holder != "" {
 			err = fmt.Errorf("host port %s is already in use on %s", port, holder)
@@ -100,4 +109,16 @@ func (r *Runtime) publishCallbackPort(cfg model.CallbackPortConfig) (string, boo
 			declared, cfg.Label, reason)
 	}
 	return "", false
+}
+
+// tryPortHintLock takes the port hint lock without waiting and reports false
+// while another session holds it. A failure to take the lock does not stop
+// the start, as for acquirePortHintLock.
+func (r *Runtime) tryPortHintLock(port string) (func(), bool) {
+	release, ok, err := util.TryAcquireFileLock(config.HostPortHintLockPath(r.host.Home, port))
+	if err != nil {
+		logx.Debugf("Failed to acquire the port hint lock for %s: %v", port, err)
+		return func() {}, true
+	}
+	return release, ok
 }

@@ -26,13 +26,15 @@ capabilities:
         - libgbm1
         - xvfb
         - xauth
-      network:
-        allowedDomains:
-          - schemastore.org
-          - open-vsx.org
-          - openvsx.eclipsecontent.org
-          - electronjs.org
       environment:
         variables:
           NX_CACHE_DIRECTORY: /tmp/nx-cache
           NX_WORKSPACE_DATA_DIRECTORY: /tmp/nx-workspace-data
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow:
+          - schemastore.org
+          - open-vsx.org
+          - openvsx.eclipsecontent.org
+          - electronjs.org

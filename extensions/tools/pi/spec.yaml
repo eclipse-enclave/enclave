@@ -49,14 +49,10 @@ capabilities:
             placeholder:
               prefix: "sk-ant-oat01-ENCLAVE_SECRET_"
               random: { encoding: hex, length: 48 }
-          mistral-api-key: { env: [MISTRAL_API_KEY] }
 
       network:
-        serviceDomains:
-          api.mistral.ai: mistral-api-key
         serviceAuth:
           anthropic-oauth-token: { headerName: authorization, valueFormat: "Bearer %s", hosts: [api.anthropic.com] }
-          mistral-api-key: { headerName: authorization, valueFormat: "Bearer %s" }
 
       providers:
         - name: openai
@@ -91,3 +87,17 @@ capabilities:
           authSession:
             checks:
               - { file: agent/auth.json, type: json_pointer_non_null, pointer: /mistral }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: mistral-api-key
+      phase: runtime
+      apiKey:
+        name: MISTRAL_API_KEY
+        proxyManaged: true
+        inject:
+          - { domain: api.mistral.ai, header: authorization, format: "Bearer %s" }
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [api.mistral.ai]

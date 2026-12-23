@@ -10,10 +10,9 @@ package config
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
-	"strings"
 
+	"enclave/internal/domainpattern"
 	"enclave/internal/kitspec"
 )
 
@@ -28,18 +27,15 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 
 	var doc specDocument
 	found := false
-	var credential *kitspec.Credential
+	var credentials []*kitspec.Credential
 	var policy *kitspec.NetworkPolicy
 	for _, capability := range descriptor.Capabilities {
 		switch capability.Type {
 		case kitspec.CapabilityCredential:
-			if descriptor.Kind != kitspec.KindMixin || credential != nil {
-				return specDocument{}, fmt.Errorf("%s: only one credential@1 on a mixin is supported", specPath)
-			}
 			if !capability.Optional {
-				return specDocument{}, fmt.Errorf("%s: credential@1 requires optional: true", specPath)
+				return specDocument{}, fmt.Errorf("%s: credential@1 %q requires optional: true", specPath, capability.Credential.Service)
 			}
-			credential = capability.Credential
+			credentials = append(credentials, capability.Credential)
 			continue
 		case kitspec.CapabilityNetworkPolicy:
 			if capability.Optional {
@@ -76,9 +72,18 @@ func decodeV3Spec(data []byte, specPath string) (specDocument, error) {
 		return specDocument{}, fmt.Errorf("%s: the %s config needs a name", specPath, EnclaveRuntimeCapability)
 	}
 
-	if credential != nil || policy != nil {
-		if err := bindAPIKeyCredential(&doc, credential, policy); err != nil {
-			return specDocument{}, fmt.Errorf("%s: %w", specPath, err)
+	if doc.Network != nil && (doc.Network.AllowedDomains != nil || doc.Network.DeniedDomains != nil) {
+		return specDocument{}, fmt.Errorf("%s: network.allowedDomains and network.deniedDomains belong in "+
+			"network-policy@1 runtime.allow and runtime.deny", specPath)
+	}
+	for _, credential := range credentials {
+		if err := bindAPIKeyCredential(&doc, credential); err != nil {
+			return specDocument{}, fmt.Errorf("%s: credential@1 %q: %w", specPath, credential.Service, err)
+		}
+	}
+	if policy != nil {
+		if err := bindNetworkPolicy(&doc, policy, credentials); err != nil {
+			return specDocument{}, fmt.Errorf("%s: network-policy@1: %w", specPath, err)
 		}
 	}
 
@@ -105,32 +110,30 @@ func authoredKind(schemaVersion string, kind string) string {
 	return kind
 }
 
-// bindAPIKeyCredential uses the container variable as the host lookup name.
-func bindAPIKeyCredential(doc *specDocument, c *kitspec.Credential, policy *kitspec.NetworkPolicy) error {
-	if c == nil || policy == nil {
-		return errors.New("credential@1 and network-policy@1 must be declared together")
-	}
-	if doc.Credentials != nil || doc.Network != nil {
-		return errors.New("credential@1 cannot be combined with runtime credentials or network")
-	}
+// bindAPIKeyCredential adds c to the credentials of doc. The container variable
+// is also the name of the host variable that holds the key.
+func bindAPIKeyCredential(doc *specDocument, c *kitspec.Credential) error {
 	if len(c.Phase) != 1 || c.Phase[0] != kitspec.PhaseRuntime {
-		return errors.New("credential@1 only supports phase runtime")
+		return errors.New("only phase runtime is supported")
 	}
 	if c.OAuth != nil {
-		return errors.New("credential@1 oauth is not supported")
+		return errors.New("oauth is not supported")
 	}
 	key := c.APIKey
 	if key == nil || key.Name == "" {
-		return errors.New("credential@1 requires apiKey.name")
+		return errors.New("apiKey.name is required")
 	}
 	if !key.ProxyManaged {
-		return errors.New("credential@1 requires apiKey.proxyManaged true")
+		return errors.New("apiKey.proxyManaged must be true")
 	}
 	if len(key.Inject) == 0 {
-		return errors.New("credential@1 requires at least one apiKey.inject rule")
+		return errors.New("at least one apiKey.inject rule is required")
+	}
+	if declaresService(*doc, c.Service) {
+		return fmt.Errorf("the %s config must not declare the same service", EnclaveRuntimeCapability)
 	}
 	first := key.Inject[0]
-	domains := make(map[string]string, len(key.Inject))
+	hosts := make([]string, 0, len(key.Inject))
 	for _, rule := range key.Inject {
 		if rule.Scheme != "" || rule.Username != "" {
 			return errors.New("apiKey.inject scheme and username are not supported")
@@ -141,25 +144,104 @@ func bindAPIKeyCredential(doc *specDocument, c *kitspec.Credential, policy *kits
 		if rule.Format != first.Format {
 			return errors.New("apiKey.inject rules require the same format")
 		}
-		if strings.Contains(rule.Domain, "*") {
-			return errors.New("apiKey.inject domain wildcard would match more than one label in Enclave")
+		host, err := policyHost(rule.Domain)
+		if err != nil {
+			return fmt.Errorf("apiKey.inject domain %w", err)
 		}
-		domains[rule.Domain] = c.Service
-	}
-	if policy.Install != nil || policy.Runtime == nil || policy.Runtime.Deny != nil {
-		return errors.New("network-policy@1 supports only runtime.allow, no install or runtime.deny")
-	}
-	if !slices.Equal(slices.Sorted(maps.Keys(domains)), slices.Sorted(slices.Values(policy.Runtime.Allow))) {
-		return errors.New("network-policy@1 runtime.allow must match the apiKey.inject domains exactly")
+		hosts = append(hosts, host)
 	}
 
-	// Release hosts already join the session allow list.
-	doc.Credentials = &specCredentials{Sources: map[string]specCredentialSource{
-		c.Service: {Env: []string{key.Name}},
-	}}
-	doc.Network = &specNetwork{
-		ServiceDomains: domains,
-		ServiceAuth:    map[string]specServiceAuth{c.Service: {HeaderName: first.Header, ValueFormat: first.Format}},
+	if doc.Credentials == nil {
+		doc.Credentials = &specCredentials{}
 	}
+	if doc.Credentials.Sources == nil {
+		doc.Credentials.Sources = map[string]specCredentialSource{}
+	}
+	doc.Credentials.Sources[c.Service] = specCredentialSource{Env: []string{key.Name}}
+	if doc.Network == nil {
+		doc.Network = &specNetwork{}
+	}
+	if doc.Network.ServiceAuth == nil {
+		doc.Network.ServiceAuth = map[string]specServiceAuth{}
+	}
+	// serviceDomains has room for one service per host only.
+	doc.Network.ServiceAuth[c.Service] = specServiceAuth{HeaderName: first.Header, ValueFormat: first.Format, Hosts: hosts}
 	return nil
+}
+
+// declaresService reports whether the credential fields of doc mention service.
+func declaresService(doc specDocument, service string) bool {
+	if doc.Credentials != nil {
+		if _, ok := doc.Credentials.Sources[service]; ok {
+			return true
+		}
+	}
+	if doc.Network == nil {
+		return false
+	}
+	if _, ok := doc.Network.ServiceAuth[service]; ok {
+		return true
+	}
+	for _, id := range doc.Network.ServiceDomains {
+		if id == service {
+			return true
+		}
+	}
+	return false
+}
+
+// bindNetworkPolicy turns the runtime rules into the allowed and denied domains
+// of doc. The inject domains of credentials are left out, because a session
+// always allows the hosts it releases a credential to.
+func bindNetworkPolicy(doc *specDocument, policy *kitspec.NetworkPolicy, credentials []*kitspec.Credential) error {
+	if policy.Install != nil {
+		return errors.New("install is not supported, the image build has unrestricted network access")
+	}
+	if policy.Runtime == nil {
+		return nil
+	}
+	var released []string
+	for _, credential := range credentials {
+		released = append(released, doc.Network.ServiceAuth[credential.Service].Hosts...)
+	}
+	var allowed, denied []string
+	for _, entry := range policy.Runtime.Allow {
+		host, err := policyHost(entry)
+		if err != nil {
+			return fmt.Errorf("runtime.allow entry %w", err)
+		}
+		if !slices.Contains(released, host) {
+			allowed = append(allowed, host)
+		}
+	}
+	for _, entry := range policy.Runtime.Deny {
+		host, err := policyHost(entry)
+		if err != nil {
+			return fmt.Errorf("runtime.deny entry %w", err)
+		}
+		denied = append(denied, host)
+	}
+	if len(allowed) == 0 && len(denied) == 0 {
+		return nil
+	}
+	if doc.Network == nil {
+		doc.Network = &specNetwork{}
+	}
+	doc.Network.AllowedDomains = allowed
+	doc.Network.DeniedDomains = denied
+	return nil
+}
+
+// policyHost normalizes a host of a v3 capability. The gateway filters by host
+// name, so it has no way to honor a port, and dropping one would grant more
+// than the author wrote.
+func policyHost(entry string) (string, error) {
+	host, err := domainpattern.Normalize(entry)
+	if err != nil {
+		return "", fmt.Errorf("%q is not supported: %w", entry, err)
+	}
+	if host == "" {
+		return "", errors.New(`"" is empty`)
+	}
+	return host, nil
 }

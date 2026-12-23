@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -495,54 +496,147 @@ func TestAPIKeyCredentialBindsFromSpec(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]model.SecretConfig{
-		"quillriver-key": {
-			EnvVars: []string{"QUILLRIVER_TOKEN"},
-			Release: &model.SecretReleaseConfig{HTTP: &model.HTTPSecretReleaseConfig{
-				Hosts:  []string{"api.example.com", "upload.example.com"},
-				Header: "x-quill",
-				Format: "Bearer %s",
-			}},
-		},
+		"quillriver-key": releasedKey("QUILLRIVER_TOKEN", "x-quill", "api.example.com", "upload.example.com"),
 	}
 	if !reflect.DeepEqual(ext.Secrets, want) || len(ext.AllowedDomains) != 0 {
 		t.Fatalf("got secrets %+v and allowed domains %v, want %+v and no extra domains", ext.Secrets, ext.AllowedDomains, want)
 	}
 }
 
-func TestAPIKeyCredentialRejectsUnmappedFields(t *testing.T) {
-	const second = `  - type: com.docker.sandbox/credential@1
+func releasedKey(env string, header string, hosts ...string) model.SecretConfig {
+	return model.SecretConfig{EnvVars: []string{env}, Release: &model.SecretReleaseConfig{
+		HTTP: &model.HTTPSecretReleaseConfig{Hosts: hosts, Header: header, Format: "Bearer %s"},
+	}}
+}
+
+// otherCredential shares a host with apiKeyCredential, which must keep it.
+const otherCredential = `  - type: com.docker.sandbox/credential@1
     optional: true
     config:
       service: other-key
       phase: runtime
-      apiKey: {name: OTHER_TOKEN, proxyManaged: true}
+      apiKey:
+        name: OTHER_TOKEN
+        proxyManaged: true
+        inject:
+          - {domain: api.example.com, header: x-other, format: "Bearer %s"}
+          - {domain: "*.Example.net", header: x-other, format: "Bearer %s"}
 `
+
+const widePolicy = `  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [upload.example.com, api.example.com, "*.Example.net", docs.example.org, "*.cdn.example.org"]
+        deny: [telemetry.example.com, "*.ads.example.com"]
+`
+
+// Several credentials, next to one that the runtime config declares, on a
+// feature and on a tool.
+func TestAPIKeyCredentialsBindNextToRuntimeCredentials(t *testing.T) {
+	const runtimeCredential = `      credentials:
+        sources:
+          login-token: {env: [LOGIN_TOKEN], apiKey: false}
+      network:
+        serviceAuth:
+          login-token: {headerName: x-login, valueFormat: "Bearer %s", hosts: [api.example.com]}
+`
+	spec := mixinRuntime + runtimeCredential + apiKeyCredential + apiKeyInject + otherCredential + widePolicy
+	paths := model.Paths{FeaturesDir: t.TempDir(), ToolsDir: t.TempDir()}
+	writeSpec(t, paths.FeaturesDir, "quillriver", spec)
+	writeSpec(t, paths.ToolsDir, "quillriver", strings.Replace(spec, "kind: mixin", "kind: workload", 1))
+	ext, err := loadSpecExtension(paths, "quillriver", KindMixin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile, err := LoadProfile(paths, "quillriver")
+	if err != nil {
+		t.Fatal(err)
+	}
+	summary, err := SummarizeSpecDir(filepath.Join(paths.FeaturesDir, "quillriver"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	login := releasedKey("LOGIN_TOKEN", "x-login", "api.example.com")
+	login.APIKey = new(bool)
+	secrets := map[string]model.SecretConfig{
+		"login-token":    login,
+		"quillriver-key": releasedKey("QUILLRIVER_TOKEN", "x-quill", "api.example.com", "upload.example.com"),
+		"other-key":      releasedKey("OTHER_TOKEN", "x-other", "*.example.net", "api.example.com"),
+	}
+	allowed := []string{"docs.example.org", "*.cdn.example.org"}
+	denied := []string{"telemetry.example.com", "*.ads.example.com"}
+	for name, got := range map[string][]any{
+		"feature": {ext.Secrets, ext.AllowedDomains, ext.DeniedDomains},
+		"tool":    {profile.Secrets, profile.AllowedDomains, profile.DeniedDomains},
+	} {
+		if want := []any{secrets, allowed, denied}; !reflect.DeepEqual(got, want) {
+			t.Errorf("%s:\n got %+v\nwant %+v", name, got, want)
+		}
+	}
+	if !reflect.DeepEqual(summary.AllowedDomains, allowed) || !reflect.DeepEqual(summary.DeniedDomains, denied) || len(summary.CredentialSources) != 3 {
+		t.Errorf("installer summary = %+v", summary)
+	}
+}
+
+func TestNetworkPolicyWithoutCredential(t *testing.T) {
+	for name, tc := range map[string]struct {
+		config string
+		want   *specNetwork
+	}{
+		"allow and deny": {"{runtime: {allow: [a.example.com], deny: [b.example.com]}}",
+			&specNetwork{AllowedDomains: []string{"a.example.com"}, DeniedDomains: []string{"b.example.com"}}},
+		"deny only":  {"{runtime: {deny: [b.example.com]}}", &specNetwork{DeniedDomains: []string{"b.example.com"}}},
+		"no rules":   {"{runtime: {}}", nil},
+		"no runtime": {"{}", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			doc, err := decodeSpecDocument([]byte(mixinRuntime+
+				"  - type: com.docker.sandbox/network-policy@1\n    config: "+tc.config+"\n"), SpecFilename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(doc.Network, tc.want) || doc.Credentials != nil {
+				t.Fatalf("network = %+v, want %+v; credentials = %+v", doc.Network, tc.want, doc.Credentials)
+			}
+		})
+	}
+}
+
+func TestAPIKeyCredentialRejectsUnmappedFields(t *testing.T) {
 	for _, tc := range []struct{ name, from, to, want string }{
-		{"two credentials", apiKeyPolicy, second + apiKeyPolicy, "only one credential@1"},
-		{"workload", "kind: mixin", "kind: workload", "credential@1 on a mixin"},
-		{"required", "optional: true", "optional: false", "credential@1 requires optional: true"},
-		{"oauth", "phase: [runtime]", "phase: runtime\n      oauth: {}", "credential@1 oauth"},
+		{"required", "optional: true", "optional: false", `credential@1 "quillriver-key" requires optional: true`},
+		{"oauth", "phase: [runtime]", "phase: runtime\n      oauth: {}", `credential@1 "quillriver-key": oauth`},
 		{"unknown", "phase: [runtime]", "phase: runtime\n      unexpected: true", "unexpected"},
-		{"inject only", "name: QUILLRIVER_TOKEN", "", "requires apiKey.name"},
-		{"unmanaged", "proxyManaged: true", "proxyManaged: false", "requires apiKey.proxyManaged true"},
+		{"inject only", "name: QUILLRIVER_TOKEN", "", "apiKey.name is required"},
+		{"unmanaged", "proxyManaged: true", "proxyManaged: false", "apiKey.proxyManaged must be true"},
 		{"no inject", apiKeyInject, "", "at least one apiKey.inject rule"},
-		{"install", apiKeyCredential + apiKeyInject, strings.Replace(apiKeyCredential, "[runtime]", "install", 1), "only supports phase runtime"},
+		{"install", apiKeyCredential + apiKeyInject, strings.Replace(apiKeyCredential, "[runtime]", "install", 1), "only phase runtime"},
 		{"both phases", "phase: [runtime]", "phase: [install, runtime]", "missing from network-policy@1 install.allow"},
 		{"header", "header: x-quill", "header: other", "same non-empty header"},
 		{"format", "Bearer %s", "Token %s", "same format"},
 		{"scheme", "header: x-quill", "scheme: basic", "scheme and username"},
 		{"username", "header: x-quill", "username: user", "scheme and username"},
-		{"extra host", "allow: [", "allow: [example.org, ", "runtime.allow must match"},
-		{"duplicate host", "allow: [", "allow: [api.example.com, ", "runtime.allow must match"},
 		{"missing host", "allow: [upload.example.com, ", "allow: [", "missing from network-policy@1 runtime.allow"},
-		{"deny", "allow: [", "deny: [example.org]\n        allow: [", "runtime.deny"},
-		{"runtime credentials", "name: quillriver", "name: quillriver\n      credentials: {}", "runtime credentials"},
-		{"runtime network", "name: quillriver", "name: quillriver\n      network: {}", "runtime credentials or network"},
+		{"only a wildcard covers the host", "allow: [upload.example.com, api.example.com]", `allow: ["*.example.com"]`,
+			"missing from network-policy@1 runtime.allow"},
 		{"no policy", apiKeyPolicy, "", "missing from network-policy@1 runtime.allow"},
-		{"no credential", apiKeyCredential + apiKeyInject, "", "must be declared together"},
+		{"install policy", "runtime:\n", "install: {allow: [example.org]}\n      runtime:\n", "network-policy@1: install is not supported"},
+		{"optional policy", "network-policy@1", "network-policy@1\n    optional: true", "network-policy@1 requires optional: false"},
+		{"runtime allowedDomains", "name: quillriver", "name: quillriver\n      network: {allowedDomains: [example.org]}", "belong in network-policy@1"},
+		{"runtime deniedDomains", "name: quillriver", "name: quillriver\n      network: {deniedDomains: []}", "belong in network-policy@1"},
+		{"runtime declares the source", "name: quillriver",
+			"name: quillriver\n      credentials: {sources: {quillriver-key: {env: [A]}}}", "must not declare the same service"},
+		{"runtime declares the header", "name: quillriver",
+			"name: quillriver\n      network: {serviceAuth: {quillriver-key: {headerName: a}}}", "must not declare the same service"},
+		{"runtime declares a host", "name: quillriver",
+			"name: quillriver\n      network: {serviceDomains: {example.org: quillriver-key}}", "must not declare the same service"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			spec := strings.Replace(apiKeyMixin, tc.from, tc.to, 1)
+			if spec == apiKeyMixin {
+				t.Fatal("the case changes nothing")
+			}
 			if _, err := decodeSpecDocument([]byte(spec), SpecFilename); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want error containing %q, got %v", tc.want, err)
 			}
@@ -550,12 +644,28 @@ func TestAPIKeyCredentialRejectsUnmappedFields(t *testing.T) {
 	}
 }
 
-func TestAPIKeyCredentialRefusesWiderWildcard(t *testing.T) {
-	// kitspec accepts the same literal in both lists. Enclave would
-	// also release to a.b.example.com, beyond v3's single-label grant.
-	spec := strings.ReplaceAll(apiKeyMixin, "upload.example.com", `"*.example.com"`)
-	if _, err := decodeSpecDocument([]byte(spec), SpecFilename); err == nil || !strings.Contains(err.Error(), "apiKey.inject domain wildcard") {
-		t.Fatalf("want wildcard rejection from the binding, got %v", err)
+func TestV3HostsThatEnclaveCannotLimitAreRefused(t *testing.T) {
+	for _, host := range []string{"*", "**", "api.example.com:443", "*.example.com:443", "**.example.com", "*.com", "https://example.com"} {
+		quoted := strconv.Quote(host)
+		for name, spec := range map[string]string{
+			"runtime.allow entry ": strings.Replace(apiKeyMixin, "allow: [", "allow: ["+quoted+", ", 1),
+			"runtime.deny entry ":  strings.Replace(apiKeyMixin, "allow: [", "deny: ["+quoted+"]\n        allow: [", 1),
+			// Listed in both places, as the reader wants it.
+			"apiKey.inject domain ": strings.ReplaceAll(apiKeyMixin, "upload.example.com", quoted),
+		} {
+			if _, err := decodeSpecDocument([]byte(spec), SpecFilename); err == nil || !strings.Contains(err.Error(), name+quoted+" is not supported") {
+				t.Errorf("%s%s: got %v", name, quoted, err)
+			}
+		}
+	}
+}
+
+func TestOneEnvironmentVariablePerCredential(t *testing.T) {
+	paths := model.Paths{FeaturesDir: t.TempDir()}
+	writeSpec(t, paths.FeaturesDir, "quillriver", mixinRuntime+apiKeyCredential+apiKeyInject+
+		strings.Replace(otherCredential, "OTHER_TOKEN", "QUILLRIVER_TOKEN", 1)+widePolicy)
+	if _, err := LoadFeatureExtension(paths, "quillriver"); err == nil || !strings.Contains(err.Error(), "already declared by") {
+		t.Fatalf("got %v", err)
 	}
 }
 

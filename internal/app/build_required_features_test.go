@@ -147,7 +147,8 @@ func TestRequiredFeatureFilesDecideTheRebuild(t *testing.T) {
 }
 
 func TestQEMURefusesFeaturesThatNeedTheImage(t *testing.T) {
-	const runtimeOnly = "      network: { allowedDomains: [example.com] }\n      environment: { variables: { A: b } }\n"
+	const runtimeOnly = "      environment: { variables: { A: b } }\n" +
+		"  - type: com.docker.sandbox/network-policy@1\n    config: { runtime: { allow: [example.com] } }\n"
 	for name, tc := range map[string]struct {
 		spec   string
 		file   string

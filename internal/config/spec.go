@@ -23,7 +23,8 @@ const (
 	SpecSchemaVersion = "1"
 	// SpecSchemaVersionV3 is a sandbox kit spec v3 descriptor. Its Enclave
 	// fields sit in the config of one EnclaveRuntimeCapability entry and are
-	// the v1 body unchanged, so both versions decode to the same specDocument.
+	// the v1 body, except for what has a capability of its own. Both versions
+	// decode to the same specDocument.
 	SpecSchemaVersionV3 = "3"
 	// EnclaveRuntimeCapability is the custom capability type that carries the
 	// Enclave fields of a v3 descriptor.

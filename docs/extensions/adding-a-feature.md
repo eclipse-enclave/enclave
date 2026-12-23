@@ -40,7 +40,8 @@ the features it `requires`, never on any other feature; see
 
 ## 3. Declare network, credentials, ports, caches (optional)
 
-- `network.allowedDomains` for hosts the tooling must reach.
+- `network.allowedDomains` for hosts the tooling must reach. In a v3 spec, use a
+  [network policy](spec-reference.md#network-policy).
 - `credentials`, `serviceDomains`, `serviceAuth`, `configDir`, `authFiles` for
   authenticated tooling such as `github-cli`; see
   [Credentials and providers](credentials.md).

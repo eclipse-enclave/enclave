@@ -17,12 +17,18 @@ capabilities:
       name: anthropic-api
       # Joins the sessions of the tools that require it, and only those.
       selectable: false
-      credentials:
-        sources:
-          anthropic-api-key: { env: [ANTHROPIC_API_KEY] }
-      network:
-        serviceDomains:
-          api.anthropic.com: anthropic-api-key
-          "*.anthropic.com": anthropic-api-key
-        serviceAuth:
-          anthropic-api-key: { headerName: x-api-key }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: anthropic-api-key
+      phase: runtime
+      apiKey:
+        name: ANTHROPIC_API_KEY
+        proxyManaged: true
+        inject:
+          - { domain: api.anthropic.com, header: x-api-key }
+          - { domain: "*.anthropic.com", header: x-api-key }
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [api.anthropic.com, "*.anthropic.com"]

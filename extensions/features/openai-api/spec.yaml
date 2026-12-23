@@ -17,12 +17,18 @@ capabilities:
       name: openai-api
       # Joins the sessions of the tools that require it, and only those.
       selectable: false
-      credentials:
-        sources:
-          openai-api-key: { env: [OPENAI_API_KEY] }
-      network:
-        serviceDomains:
-          api.openai.com: openai-api-key
-          "*.openai.com": openai-api-key
-        serviceAuth:
-          openai-api-key: { headerName: authorization, valueFormat: "Bearer %s" }
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: openai-api-key
+      phase: runtime
+      apiKey:
+        name: OPENAI_API_KEY
+        proxyManaged: true
+        inject:
+          - { domain: api.openai.com, header: authorization, format: "Bearer %s" }
+          - { domain: "*.openai.com", header: authorization, format: "Bearer %s" }
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [api.openai.com, "*.openai.com"]

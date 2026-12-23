@@ -37,6 +37,59 @@ providers:
         - { file: .credentials.json, type: file_exists }
 ```
 
+## API keys in a v3 spec
+
+A `schemaVersion: "3"` spec declares a plain API key with `credential@1`. Every
+`inject` domain must also be in `runtime.allow` of the
+[network policy](spec-reference.md#network-policy), written the same way. The
+policy can list more hosts.
+
+```yaml
+capabilities:
+  - type: com.docker.sandbox/credential@1
+    optional: true
+    config:
+      service: example-api-key
+      phase: runtime
+      apiKey:
+        name: EXAMPLE_API_KEY
+        proxyManaged: true
+        inject:
+          - { domain: api.example.com, header: authorization, format: "Bearer %s" }
+          - { domain: "*.example.net", header: authorization, format: "Bearer %s" }
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [api.example.com, "*.example.net", docs.example.com]
+```
+
+| Field | Equivalent below |
+|-------|------------------|
+| `service` | The service id, for example in `providers[].credentials` |
+| `apiKey.name` | The only entry of `env`. Enclave reads the key from this host variable and sets the placeholder in the same variable of the container |
+| `apiKey.inject[].domain` | `serviceAuth.<id>.hosts` |
+| `apiKey.inject[].header`, `format` | `serviceAuth.<id>.headerName`, `valueFormat` |
+
+> [!WARNING]
+> The key can reach more hosts than you wrote. `api.example.com` also releases
+> it to every subdomain of that host. `*.example.net` releases it to subdomains
+> of any depth, such as `a.b.example.net`, where v3 allows only one label. It
+> does not release it to `example.net` itself. List only domains whose
+> subdomains you all trust with the key.
+
+A spec can declare several credentials, also for the same host. Not supported,
+and therefore load errors:
+
+- `optional: false`, `phase: install`, `oauth`, and `proxyManaged: false`.
+- A credential without `apiKey.name` or without `inject` rules.
+- Different headers or formats within one credential, `scheme` and `username`.
+- An `inject` domain with a port, `*` or `**`.
+- A service that the `runtime@1` config of the same spec declares as well.
+
+A credential that needs any other field of this page, such as a second variable,
+a file, `apiKey: false` or a placeholder shape, stays in the `credentials` and
+`network` fields of the `runtime@1` config.
+
 ## Credential sources
 
 | Field | Meaning |
@@ -75,7 +128,8 @@ The spec is rejected at load unless every service id in `serviceDomains` and
   injected as a raw env value).
 - Every `serviceAuth` entry has a host, from `serviceDomains` or its `hosts`.
 
-Hosts that only need to be reachable belong in `network.allowedDomains`.
+Hosts that only need to be reachable belong in `network.allowedDomains`, or in
+the [network policy](spec-reference.md#network-policy) of a v3 spec.
 
 ### Several services on one host
 

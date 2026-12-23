@@ -72,8 +72,9 @@ A `kind: command` spec accepts only `schemaVersion`, `kind`, `name`,
 Support for Docker's
 [sandbox kit spec v3](https://github.com/docker/sandbox-kit-spec) is in
 progress. A v3 spec states `kind`, `displayName`, `description` and its kit
-references at the root. All other fields of this page go into the config of
-one `org.eclipse.enclave/runtime@1` capability:
+references at the root. Reachable hosts and plain API keys have capabilities of
+their own. All other fields of this page go into the config of one
+`org.eclipse.enclave/runtime@1` capability:
 
 ```yaml
 schemaVersion: "3"
@@ -89,18 +90,50 @@ capabilities:
       sandbox:
         entrypoint: { run: [example] }
         configDir: .example
+  - type: com.docker.sandbox/network-policy@1
+    config:
+      runtime:
+        allow: [downloads.example.com]
+        deny: [telemetry.example.com]
 ```
 
 | Declaration | Support |
 |-------------|---------|
 | `provides`, `requires`, `integrates`, `conflicts` | Tools and features. See [References between extensions](#references-between-extensions) |
 | `version` | Version of the `provides` entries that state none |
-| `com.docker.sandbox/credential@1` | One per feature, `optional: true`, `phase: runtime`: an API key with `proxyManaged: true` and exact `inject` domains that share one header and format. Needs a `network-policy@1` |
-| `com.docker.sandbox/network-policy@1` | Only next to a `credential@1`, with `runtime.allow` listing the same domains |
+| `com.docker.sandbox/credential@1` | Any number, on tools and features. See [API keys in a v3 spec](credentials.md#api-keys-in-a-v3-spec) |
+| `com.docker.sandbox/network-policy@1` | At most one, `optional: false`. See [Network policy](#network-policy) |
 | Other capabilities | Skipped with a warning when `optional: true`, otherwise a load error |
 | `providesFrom`, `providesCommands`, capability groups, kit sets, `build`, `dockerfile`, `args` and `${{ kit.args.* }}` references | Load error |
 
 `kind: command` has no v3 form.
+
+### Network policy
+
+`runtime.allow` and `runtime.deny` replace `network.allowedDomains` and
+`network.deniedDomains`, which are load errors in a v3 spec. A policy needs no
+credential next to it. Deny wins over allow.
+
+Entries are host names such as `example.com` or `*.example.com`. Enclave matches
+them more broadly than v3 defines them:
+
+| Entry | v3 | Enclave |
+|-------|----|---------|
+| `example.com` | That host | The host and all its subdomains |
+| `*.example.com` | One more label, such as `a.example.com` | `example.com` and all its subdomains, such as `a.b.example.com` |
+
+So a session can reach more hosts than the author wrote, and a deny entry also
+blocks more. The hosts that receive a credential follow
+[similar rules](credentials.md#api-keys-in-a-v3-spec).
+
+These are load errors, and the message names the entry:
+
+- `*` and `**`, and a wildcard anywhere but in a leading `*.`.
+- `*.com` and other wildcards above a single label.
+- A host with a port. Enclave filters by host name and cannot limit the port.
+
+An `install` policy is a load error too, because the image build has
+unrestricted network access.
 
 ### References between extensions
 
@@ -319,8 +352,8 @@ Honored for tools and features.
 
 | Field | Purpose |
 |-------|---------|
-| `allowedDomains` | Hosts the session may reach |
-| `deniedDomains` | Hosts the session may not reach |
+| `allowedDomains` | Hosts the session may reach. In a v3 spec, use a [network policy](#network-policy) |
+| `deniedDomains` | Hosts the session may not reach. In a v3 spec, use a [network policy](#network-policy) |
 | `serviceDomains`, `serviceAuth` | Hosts that receive a credential as an HTTP header; see [Credentials and providers](credentials.md#gateway-header-injection) |
 
 A feature's `network` block is honored in full: its allowed and denied domains

@@ -18,9 +18,16 @@ const (
 	KindCommand      = model.ExtensionKindCommand
 	SpecFilename     = "spec.yaml"
 	SpecFilenameJSON = "spec.json"
-	// SpecSchemaVersion is the only schemaVersion this loader accepts. Bump it
-	// (and branch on doc.SchemaVersion) when the on-disk schema evolves.
+	// SpecSchemaVersion is Enclave's own format: every field at the document
+	// root.
 	SpecSchemaVersion = "1"
+	// SpecSchemaVersionV3 is a sandbox kit spec v3 descriptor. Its Enclave
+	// fields sit in the config of one EnclaveRuntimeCapability entry and are
+	// the v1 body unchanged, so both versions decode to the same specDocument.
+	SpecSchemaVersionV3 = "3"
+	// EnclaveRuntimeCapability is the custom capability type that carries the
+	// Enclave fields of a v3 descriptor.
+	EnclaveRuntimeCapability = "org.eclipse.enclave/runtime@1"
 )
 
 // specDocument is the full on-disk schema for an enclave extension.
